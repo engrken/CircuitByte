@@ -157,7 +157,7 @@ INSERT INTO product_variant_prices(product_id,connector_type,wire_length_cm,pric
  SELECT p.product_id,p.connector_type,l.wire_length_cm,p.price_cents,p.version,p.updated_at
  FROM product_variant_prices p CROSS JOIN (VALUES (10),(20),(30)) AS l(wire_length_cm)
  WHERE p.wire_length_cm IS NULL
- ON CONFLICT(product_id,connector_type,wire_length_cm) DO NOTHING;
+ ON CONFLICT DO NOTHING;
 DELETE FROM product_variant_prices WHERE wire_length_cm IS NULL;
 ALTER TABLE product_variant_prices ALTER COLUMN wire_length_cm SET NOT NULL;
 ALTER TABLE product_variant_prices ADD CONSTRAINT product_variant_prices_pkey PRIMARY KEY(product_id,connector_type,wire_length_cm);

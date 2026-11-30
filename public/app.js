@@ -158,7 +158,8 @@ function icon(){const wrap=el('div');wrap.innerHTML='<svg aria-hidden="true" vie
 function updateDetailAvailability(product){
  const select=$('#detail-option'),length=$('#detail-wire-length');
  if(product.options?.wireLengthsCm){
-  const type=select.value,cm=Number(length.value);
+  const type=select.value,cm=Number(length.value),typePrice=type?variantPriceCents(product,type):null;
+  $('#detail-price').textContent=type?(typePrice===null?'Price unavailable':money(typePrice/100)):'From '+money(product.price);
   if(!type||!validWireLength(cm)){
    $('#detail-quantity').textContent='Choose a connector type and length to check availability.';
    $('#detail-add').disabled=false;return;
@@ -167,9 +168,10 @@ function updateDetailAvailability(product){
   $('#detail-quantity').textContent=!row||row.stock===null
    ?'Stock not counted for '+type+' · '+cm+' cm. Please contact CircuitByte before ordering.'
    :row.stock===0?'Out of stock: '+type+' · '+cm+' cm':'Available: '+row.stock+' · '+type+' · '+cm+' cm';
-  $('#detail-add').disabled=!row||row.stock===null||row.stock===0;
+  $('#detail-add').disabled=!row||row.stock===null||row.stock===0||typePrice===null;
   return;
  }
+ $('#detail-price').textContent=money(product.price);
  $('#detail-quantity').textContent=[product.quantityLabel,product.stock===null?'Availability: please confirm':product.stock===0?'Out of stock':'Stock: '+product.stock].filter(Boolean).join(' · ');
  $('#detail-add').disabled=product.stock===0;
 }

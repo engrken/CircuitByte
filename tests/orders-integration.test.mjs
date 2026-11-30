@@ -193,7 +193,10 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
  for(const [type,length,stock] of values){
   await query('INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES($1,$2,$3,$4)',['cb-076',type,length,stock]);
  }
- await query("INSERT INTO product_variant_prices(product_id,connector_type,price_cents) VALUES('cb-076','M-M',950),('cb-076','F-M',800),('cb-076','F-F',500)");
+ await query(`INSERT INTO product_variant_prices(product_id,connector_type,wire_length_cm,price_cents) VALUES
+  ('cb-076','M-M',10,900),('cb-076','M-M',20,950),('cb-076','M-M',30,1000),
+  ('cb-076','F-M',10,800),('cb-076','F-M',20,700),('cb-076','F-M',30,600),
+  ('cb-076','F-F',10,500),('cb-076','F-F',20,450),('cb-076','F-F',30,400)`);
  await assert.rejects(createManualOrder({
   customerName:'Uncounted Stock Buyer',contact:'09170004444',location:'CircuitByte pickup counter, Roxas City',
   fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Pending',
@@ -232,18 +235,23 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
  },'QA admin'),/Insufficient available stock/);
 });
 
-test('admin connector price edits update only eligible unreviewed Pending order lines',async()=>{
+test('admin connector price edits update only the exact length on eligible unreviewed Pending lines',async()=>{
  const user={id:'price-qa',email:'pricebuyer@example.invalid'};
  const requestId=crypto.randomUUID();
  const body={name:'Price QA Buyer',contact:'09171234567',location:'CircuitByte pickup counter, Roxas City',
   city:'Roxas City, Capiz',notes:'',requestId,token:requestId.replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),
   items:[{id:'cb-076',quantity:2,option:'F-F',wireLengthCm:10,price_cents:500}]};
- const order=await createOrder(body,'price-qa',user);
- assert.equal(order.total_cents,1000);
+ const order=await createOrder(body,'price-qa',user);assert.equal(order.total_cents,1000);
+ const otherRequestId=crypto.randomUUID();
+ const otherBody={...body,requestId:otherRequestId,token:otherRequestId.replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),
+  items:[{id:'cb-076',quantity:2,option:'F-F',wireLengthCm:20,price_cents:450}]};
+ const otherOrder=await createOrder(otherBody,'price-qa',user);assert.equal(otherOrder.total_cents,900);
+ const otherBeforeVersion=(await query('SELECT version FROM orders WHERE id=$1',[otherRequestId])).rows[0].version;
  const beforeVersion=(await query('SELECT version FROM orders WHERE id=$1',[requestId])).rows[0].version;
  adminSignedIn=true;
- const {rows:prices}=await query("SELECT connector_type,price_cents,version FROM product_variant_prices WHERE product_id='cb-076' ORDER BY connector_type");
- const rows=prices.map(row=>({connector_type:row.connector_type,price_cents:row.connector_type==='F-F'?550:row.price_cents,version:row.version}));
+ const {rows:prices}=await query("SELECT connector_type,wire_length_cm,price_cents,version FROM product_variant_prices WHERE product_id='cb-076' ORDER BY connector_type,wire_length_cm");
+ const rows=prices.map(row=>({connector_type:row.connector_type,wire_length_cm:row.wire_length_cm,
+  price_cents:row.connector_type==='F-F'&&row.wire_length_cm===10?550:row.price_cents,version:row.version}));
  const response=await saveVariantPrices(new Request('https://circuitbyte.vercel.app/api/admin/products/variant-prices',{
   method:'POST',headers:{Origin:'https://circuitbyte.vercel.app','Content-Type':'application/json'},
   body:JSON.stringify({rows,reason:'Price QA test'})
@@ -251,7 +259,7 @@ test('admin connector price edits update only eligible unreviewed Pending order 
  assert.equal(response.status,200,await response.clone().text());
  const result=await response.json();assert.equal(result.repriced_orders,1);
  const saved=(await query('SELECT items,total_cents,version FROM orders WHERE id=$1',[requestId])).rows[0];
- assert.equal(saved.total_cents,1100);
- assert.equal(saved.items[0].price_cents,550);
- assert.equal(saved.version,beforeVersion+1);
+ assert.equal(saved.total_cents,1100);assert.equal(saved.items[0].price_cents,550);assert.equal(saved.version,beforeVersion+1);
+ const untouched=(await query('SELECT items,total_cents,version FROM orders WHERE id=$1',[otherRequestId])).rows[0];
+ assert.equal(untouched.total_cents,900);assert.equal(untouched.items[0].price_cents,450);assert.equal(untouched.version,otherBeforeVersion);
 });

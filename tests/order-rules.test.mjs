@@ -27,14 +27,17 @@ test('Dupont inventory is independent by connector type and exact supported leng
  const wire={...product,id:'cb-076',name:'Dupont Jump Wire',price_cents:700,stock:null,reserved_stock:0};
  const first={id:wire.id,quantity:2,price_cents:700,option:'F-M',wireLengthCm:10};
  const second={id:wire.id,quantity:2,price_cents:900,option:'M-M',wireLengthCm:20};
+ const third={id:wire.id,quantity:1,price_cents:600,option:'F-M',wireLengthCm:20};
  const prices=[
-  {product_id:wire.id,connector_type:'F-M',price_cents:700},
-  {product_id:wire.id,connector_type:'M-M',price_cents:900},
-  {product_id:wire.id,connector_type:'F-F',price_cents:500}
+  {product_id:wire.id,connector_type:'F-M',wire_length_cm:10,price_cents:700},
+  {product_id:wire.id,connector_type:'F-M',wire_length_cm:20,price_cents:600},
+  {product_id:wire.id,connector_type:'M-M',wire_length_cm:20,price_cents:900},
+  {product_id:wire.id,connector_type:'F-F',wire_length_cm:10,price_cents:500}
  ];
  const bins=[
   {product_id:wire.id,connector_type:'F-M',wire_length_cm:10,stock:4,reserved_stock:1},
-  {product_id:wire.id,connector_type:'M-M',wire_length_cm:20,stock:5,reserved_stock:0}
+  {product_id:wire.id,connector_type:'M-M',wire_length_cm:20,stock:5,reserved_stock:0},
+  {product_id:wire.id,connector_type:'F-M',wire_length_cm:20,stock:6,reserved_stock:0}
  ];
  assert.throws(()=>validateOrder({...order,items:[{...first,wireLengthCm:undefined}]}),/10, 20 or 30 cm/);
  assert.throws(()=>validateOrder({...order,items:[{...first,option:'X-X'}]}),/connector type/);
@@ -43,11 +46,12 @@ test('Dupont inventory is independent by connector type and exact supported leng
  assert.throws(()=>validateOrder({...order,items:[{...order.items[0],wireLengthCm:10}]}),/does not accept a wire length/);
  const normalized=validateOrder({...order,items:[{...first,option:'M-F'}]}).items[0];
  assert.equal(normalized.option,'F-M');
- const validated=validateOrder({...order,items:[first,second]}).items;
+ const validated=validateOrder({...order,items:[first,second,third]}).items;
  const snapshots=snapshotItems(validated,[wire],bins,prices);
- assert.deepEqual(snapshots.map(item=>item.option),['F-M · 10 cm','M-M · 20 cm']);
- assert.deepEqual(snapshots.map(item=>[item.connector_type,item.wire_length_cm,item.price_cents]),[['F-M',10,700],['M-M',20,900]]);
+ assert.deepEqual(snapshots.map(item=>item.option),['F-M · 10 cm','F-M · 20 cm','M-M · 20 cm']);
+ assert.deepEqual(snapshots.map(item=>[item.connector_type,item.wire_length_cm,item.price_cents]),[['F-M',10,700],['F-M',20,600],['M-M',20,900]]);
  assert.throws(()=>snapshotItems([first],[wire],bins,[{...prices[0],price_cents:701}]),/price changed/);
+  assert.throws(()=>snapshotItems([first],[wire],[bins[0]],[prices[1]]),/no configured price/);
  assert.throws(()=>snapshotItems(validated,[wire],[{...bins[0],stock:2},...bins.slice(1)],prices),/Insufficient available stock/);
  assert.throws(()=>snapshotItems(validated,[wire],bins.slice(0,1),prices),/not configured in inventory/);
  assert.throws(()=>snapshotItems([first],[wire],[{...bins[0],stock:null,reserved_stock:0}],prices),/Stock has not been counted/);

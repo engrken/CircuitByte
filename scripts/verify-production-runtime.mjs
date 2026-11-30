@@ -35,8 +35,9 @@ try{
  const {rows:[schema]}=await runtime.query(`SELECT
   to_regclass('public.product_variant_inventory') IS NOT NULL AS variant_inventory_exists,
   to_regclass('public.product_variant_prices') IS NOT NULL AS variant_prices_exists,
+  (SELECT count(*) FROM public.product_variant_prices WHERE product_id='cb-076')=9 AS variant_prices_complete,
   EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='orders' AND column_name='source') AS order_source_exists`);
- if(!schema.variant_inventory_exists||!schema.variant_prices_exists||!schema.order_source_exists){
+ if(!schema.variant_inventory_exists||!schema.variant_prices_exists||!schema.variant_prices_complete||!schema.order_source_exists){
   throw Error('Production order and variant inventory schema is not ready.');
  }
  console.log('Restricted runtime database role and variant inventory schema verified');

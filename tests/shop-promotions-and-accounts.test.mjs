@@ -60,7 +60,10 @@ before(async()=>{
   INSERT INTO products(id,name,categories,price_cents,stock) VALUES
    ('board','Board',ARRAY['boards'],15005,12),('cb-066','LCD',ARRAY['modules'],19900,5),('cb-076','Dupont jumper wire',ARRAY['components'],2000,NULL);
   INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES('cb-076','F-M',20,2);
-  INSERT INTO product_variant_prices(product_id,connector_type,price_cents) VALUES('cb-076','M-M',2300),('cb-076','F-M',2150),('cb-076','F-F',1800);`);
+  INSERT INTO product_variant_prices(product_id,connector_type,wire_length_cm,price_cents) VALUES
+   ('cb-076','M-M',10,2300),('cb-076','M-M',20,2200),('cb-076','M-M',30,2100),
+   ('cb-076','F-M',10,2250),('cb-076','F-M',20,2150),('cb-076','F-M',30,2050),
+   ('cb-076','F-F',10,1900),('cb-076','F-F',20,1850),('cb-076','F-F',30,1800);`);
  await pg.exec(await readFile(new URL('../scripts/manual-account-verification.sql',import.meta.url),'utf8'));
 });
 after(()=>pg.close());

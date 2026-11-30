@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS product_variant_inventory (
 CREATE TABLE IF NOT EXISTS product_variant_prices (
  product_id text NOT NULL REFERENCES products(id) ON DELETE CASCADE,
  connector_type text NOT NULL CHECK(connector_type IN ('M-M','F-M','F-F')),
- wire_length_cm integer NOT NULL CHECK(wire_length_cm IN (10,20,30)),
+ wire_length_cm integer NOT NULL,
  price_cents integer NOT NULL CHECK(price_cents>=0),
  version integer NOT NULL DEFAULT 1,
  updated_at timestamptz NOT NULL DEFAULT now(),
@@ -161,11 +161,11 @@ INSERT INTO product_variant_prices(product_id,connector_type,wire_length_cm,pric
 DELETE FROM product_variant_prices WHERE wire_length_cm IS NULL;
 ALTER TABLE product_variant_prices ALTER COLUMN wire_length_cm SET NOT NULL;
 ALTER TABLE product_variant_prices ADD CONSTRAINT product_variant_prices_pkey PRIMARY KEY(product_id,connector_type,wire_length_cm);
-DO $ BEGIN
+DO $migration$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='product_variant_prices_length_check' AND conrelid='product_variant_prices'::regclass) THEN
   ALTER TABLE product_variant_prices ADD CONSTRAINT product_variant_prices_length_check CHECK(wire_length_cm IN (10,20,30));
  END IF;
-END $;
+END $migration$;
 
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'online';
 DO $$ BEGIN

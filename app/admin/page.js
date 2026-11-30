@@ -361,6 +361,7 @@ return <main className="inventory-admin" id="main">
       ):<p role="alert">Connector prices are not initialized. Refresh inventory after the production migration.</p>}
       <button type="button" className="inventory-secondary" disabled={busy||product.variantPrices?.length!==3} onClick={saveVariantPrices}>Save connector-type prices</button>
      </section>}
+     {product.id==='cb-076'?(
       <section className="dupont-inventory-editor" aria-labelledby="dupont-inventory-heading">
        <h3 id="dupont-inventory-heading">Dupont variant inventory</h3>
        <p>Track each connector and length separately. New orders reserve and deduct from the exact selected bin. Blank counts mean not yet counted; the old shared count is retained only for existing legacy orders.</p>

@@ -7,7 +7,7 @@ const pg=new PGlite();
 const query=(sql,args)=>sql.startsWith('SELECT pg_advisory_xact_lock')?Promise.resolve({rows:[]}):pg.query(sql,args);
 const connection={query,release(){}};
 mock.module('../lib/db.js',{namedExports:{db:()=>({query,connect:async()=>connection})}});
-const {createOrder,updateOrder,reviewOrderItem,trackOrder,listCustomerOrders,recordPaymentReference,cancelCustomerOrder}=await import('../lib/orders.js');
+const {createOrder,createManualOrder,updateOrder,reviewOrderItem,trackOrder,listCustomerOrders,recordPaymentReference,cancelCustomerOrder}=await import('../lib/orders.js');
 let adminSignedIn=false;
 mock.module('../lib/auth.js',{namedExports:{requireAdmin:async()=>{
  if(!adminSignedIn)throw new Error('Unauthorized');
@@ -181,4 +181,46 @@ test('buyer cancellation is ownership-scoped, pending-only, and releases a QR st
  await recordPaymentReference(third,'TRANSFER999',buyer.id);
  await assert.rejects(cancelCustomerOrder(third,buyer.id),/payment/);
  assert.equal((await query('SELECT status FROM orders WHERE id=$1',[third])).rows[0].status,'Pending');
+});
+
+
+test('manual offline orders reserve and deduct the exact Dupont connector-size bin',async()=>{
+ await pg.exec(schema);
+ await query("INSERT INTO products(id,name,categories,price_cents,stock) VALUES('cb-076','Dupont Jump Wire (M-M|F-M|F-F)',ARRAY['tools'],700,NULL)");
+ const values=[];
+ for(const type of ['M-M','F-M','F-F'])for(const length of [10,20,30])values.push([type,length,type==='F-M'&&length===10?3:5]);
+ for(const [type,length,stock] of values){
+  await query('INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES($1,$2,$3,$4)',['cb-076',type,length,stock]);
+ }
+ const manual=await createManualOrder({
+  customerName:'Walk-in Buyer',contact:'09170001111',email:'walkin@example.invalid',
+  location:'CircuitByte pickup counter, Roxas City',notes:'Offline sale',
+  fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Confirmed',
+  items:[{id:'cb-076',quantity:2,option:'F-M',wireLengthCm:10,price_cents:1}]
+ },'QA admin');
+ assert.equal(manual.source,'manual');assert.equal(manual.status,'Confirmed');assert.equal(manual.total_cents,1400);
+ let bin=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='F-M' AND wire_length_cm=10")).rows[0];
+ assert.deepEqual(bin,{stock:3,reserved_stock:2});
+ let other=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='M-M' AND wire_length_cm=10")).rows[0];
+ assert.deepEqual(other,{stock:5,reserved_stock:0});
+ const version=(await query('SELECT version FROM orders WHERE id=$1',[manual.id])).rows[0].version;
+ await updateOrder({id:manual.id,version,status:'Cancelled',confirmed_location:'CircuitByte pickup counter',customer_update:''},'QA admin');
+ bin=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='F-M' AND wire_length_cm=10")).rows[0];
+ assert.deepEqual(bin,{stock:3,reserved_stock:0});
+ const completed=await createManualOrder({
+  customerName:'Offline QR Buyer',contact:'09170002222',email:'',
+  location:'CircuitByte pickup counter, Roxas City',notes:'',
+  fulfillmentMethod:'meetup',paymentMethod:'qrph',paymentReference:'QR-123456',paymentVerified:true,status:'Completed',
+  items:[{id:'cb-076',quantity:2,option:'M-M',wireLengthCm:20}]
+ },'QA admin');
+ assert.equal(completed.status,'Completed');
+ const sale=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='M-M' AND wire_length_cm=20")).rows[0];
+ assert.deepEqual(sale,{stock:3,reserved_stock:0});
+ const saved=(await query('SELECT source,payment_verified_at,payment_reference FROM orders WHERE id=$1',[completed.id])).rows[0];
+ assert.equal(saved.source,'manual');assert.ok(saved.payment_verified_at);assert.equal(saved.payment_reference,'QR123456');
+ await assert.rejects(createManualOrder({
+  customerName:'Oversell Buyer',contact:'09170003333',location:'CircuitByte pickup counter, Roxas City',
+  fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Pending',
+  items:[{id:'cb-076',quantity:4,option:'M-M',wireLengthCm:20}]
+ },'QA admin'),/Insufficient available stock/);
 });

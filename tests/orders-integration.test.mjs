@@ -14,6 +14,7 @@ mock.module('../lib/auth.js',{namedExports:{requireAdmin:async()=>{
  return {email:'admin@example.invalid'};
 },sameOrigin:()=>{}}});
 const {GET:adminOrders,DELETE:deleteOrder,PATCH:restoreOrder}=await import('../app/api/admin/orders/route.js');
+const {POST:saveVariantPrices}=await import('../app/api/admin/products/variant-prices/route.js');
 const schema=await readFile(new URL('../scripts/schema.sql',import.meta.url),'utf8');
 async function reviewAllItems(id){
  const {rows:[order]}=await query('SELECT version,items FROM orders WHERE id=$1',[id]);
@@ -229,4 +230,27 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
   fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Pending',
   items:[{id:'cb-076',quantity:4,option:'M-M',wireLengthCm:20}]
  },'QA admin'),/Insufficient available stock/);
+});
+
+test('admin connector price edits update only eligible unreviewed Pending order lines',async()=>{
+ const user={id:'price-qa',email:'pricebuyer@example.invalid'};
+ const requestId=crypto.randomUUID();
+ const body={name:'Price QA Buyer',contact:'09171234567',location:'CircuitByte pickup counter, Roxas City',
+  city:'Roxas City, Capiz',notes:'',requestId,token:'a'.repeat(64),
+  items:[{id:'cb-076',quantity:2,option:'F-F',wireLengthCm:10,price_cents:500}]};
+ const order=await createOrder(body,'price-qa',user);
+ assert.equal(order.total_cents,1000);
+ adminSignedIn=true;
+ const {rows:prices}=await query("SELECT connector_type,price_cents,version FROM product_variant_prices WHERE product_id='cb-076' ORDER BY connector_type");
+ const rows=prices.map(row=>({connector_type:row.connector_type,price_cents:row.connector_type==='F-F'?550:row.price_cents,version:row.version}));
+ const response=await saveVariantPrices(new Request('https://circuitbyte.vercel.app/api/admin/products/variant-prices',{
+  method:'POST',headers:{Origin:'https://circuitbyte.vercel.app','Content-Type':'application/json'},
+  body:JSON.stringify({rows,reason:'Price QA test'})
+ }));
+ assert.equal(response.status,200,await response.clone().text());
+ const result=await response.json();assert.equal(result.repriced_orders,1);
+ const saved=(await query('SELECT items,total_cents,version FROM orders WHERE id=$1',[requestId])).rows[0];
+ assert.equal(saved.total_cents,1100);
+ assert.equal(saved.items[0].price_cents,550);
+ assert.equal(saved.version,order.version+1);
 });

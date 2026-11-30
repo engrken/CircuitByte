@@ -32,7 +32,7 @@ test('Dupont inventory is independent by connector type and exact supported leng
   {product_id:wire.id,connector_type:'M-M',wire_length_cm:20,stock:5,reserved_stock:0}
  ];
  assert.throws(()=>validateOrder({...order,items:[{...first,wireLengthCm:undefined}]}),/10, 20 or 30 cm/);
- assert.throws(()=>validateOrder({...order,items:[{...first,option:'M-F'}]}),/connector type/);
+ assert.throws(()=>validateOrder({...order,items:[{...first,option:'X-X'}]}),/connector type/);
  assert.throws(()=>validateOrder({...order,items:[{...first,wireLengthCm:30.5}]}),/10, 20 or 30 cm/);
  assert.throws(()=>validateOrder({...order,items:[first,first]}),/Combine quantities/);
  assert.throws(()=>validateOrder({...order,items:[{...order.items[0],wireLengthCm:10}]}),/does not accept a wire length/);

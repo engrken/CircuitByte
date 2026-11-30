@@ -144,11 +144,11 @@ test('bundle gifts reserve actual stock and free Maxim codes apply only to Maxim
  assert.equal((await getQuote('LCDKIT',[lcd,{...wire,quantity:2}])).status,409);
  const bundle=await (await getQuote('LCDKIT',[lcd,wire])).json();
  assert.equal(bundle.total_cents,22050);
-  assert.equal(bundle.items.find(item=>item.id==='cb-076'&&!item.promotion_gift).price_cents,2150);
- assert.equal(bundle.promotion.gift.option,'F-M · 20 cm');
+  assert.equal(bundle.promotion.gift.option,'F-M · 20 cm');
  const order=orderBody([lcd,wire],{...usePromo(bundle),contact:'09170000002'});
  await createOrder(order,'bundle',buyer);
  const [record]=await listCustomerOrders(buyer.id);
+ assert.equal(record.items.find(item=>item.id==='cb-076'&&!item.promotion_gift).price_cents,2150);
  assert.equal(record.items.find(item=>item.promotion_gift).price_cents,0);
  const reviewedVersion=await reviewAllItems(order.requestId);
  const update={id:order.requestId,version:reviewedVersion,status:'Confirmed',confirmed_location:'Confirmed Roxas City pickup',customer_update:''};

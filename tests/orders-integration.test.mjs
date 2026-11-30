@@ -236,7 +236,7 @@ test('admin connector price edits update only eligible unreviewed Pending order 
  const user={id:'price-qa',email:'pricebuyer@example.invalid'};
  const requestId=crypto.randomUUID();
  const body={name:'Price QA Buyer',contact:'09171234567',location:'CircuitByte pickup counter, Roxas City',
-  city:'Roxas City, Capiz',notes:'',requestId,token:'a'.repeat(64),
+  city:'Roxas City, Capiz',notes:'',requestId,token:requestId.replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),
   items:[{id:'cb-076',quantity:2,option:'F-F',wireLengthCm:10,price_cents:500}]};
  const order=await createOrder(body,'price-qa',user);
  assert.equal(order.total_cents,1000);

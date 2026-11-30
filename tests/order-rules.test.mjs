@@ -48,7 +48,7 @@ test('Dupont inventory is independent by connector type and exact supported leng
  assert.equal(normalized.option,'F-M');
  const validated=validateOrder({...order,items:[first,second,third]}).items;
  const snapshots=snapshotItems(validated,[wire],bins,prices);
- assert.deepEqual(snapshots.map(item=>item.option),['F-M · 10 cm','M-M · 20 cm']);
+ assert.deepEqual(snapshots.map(item=>item.option),['F-M · 10 cm','F-M · 20 cm','M-M · 20 cm']);
  assert.deepEqual(snapshots.map(item=>[item.connector_type,item.wire_length_cm,item.price_cents]),[['F-M',10,700],['F-M',20,600],['M-M',20,900]]);
  assert.throws(()=>snapshotItems([first],[wire],bins,[{...prices[0],price_cents:701}]),/price changed/);
   assert.throws(()=>snapshotItems([first],[wire],[bins[0]],[prices[1]]),/no configured price/);

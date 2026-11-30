@@ -106,18 +106,18 @@ export default function Orders(){
  }
  async function recordManualOrder(event){
   event.preventDefault();if(busy)return;
-  const merged=new Map();
-  for(const line of manual.items){
-   if(!line.id)throw new Error('Choose a product for every order line.');
-   const length=line.wireLengthCm===''?undefined:Number(line.wireLengthCm);
-   const key=JSON.stringify([line.id,line.option||'',length??null]);
-   const current=merged.get(key);
-   if(current)current.quantity+=Number(line.quantity);
-   else merged.set(key,{id:line.id,quantity:Number(line.quantity),...(line.option?{option:line.option}:{}),...(length!==undefined?{wireLengthCm:length}:{})});
-  }
-  const payload={...manual,items:[...merged.values()]};
-  setBusy(true);setError('');setNotice('');
   try{
+   const merged=new Map();
+   for(const line of manual.items){
+    if(!line.id)throw new Error('Choose a product for every order line.');
+    const length=line.wireLengthCm===''?undefined:Number(line.wireLengthCm);
+    const key=JSON.stringify([line.id,line.option||'',length??null]);
+    const current=merged.get(key);
+    if(current)current.quantity+=Number(line.quantity);
+    else merged.set(key,{id:line.id,quantity:Number(line.quantity),...(line.option?{option:line.option}:{}),...(length!==undefined?{wireLengthCm:length}:{})});
+   }
+   const payload={...manual,items:[...merged.values()]};
+   setBusy(true);setError('');setNotice('');
    const response=await fetch('/api/admin/orders/manual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
    const data=await response.json();
    if(!response.ok)throw new Error(data.error||'Manual order could not be saved.');

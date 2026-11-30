@@ -59,7 +59,8 @@ before(async()=>{
   INSERT INTO "session" VALUES('pending-session','pending');
   INSERT INTO products(id,name,categories,price_cents,stock) VALUES
    ('board','Board',ARRAY['boards'],15005,12),('cb-066','LCD',ARRAY['modules'],19900,5),('cb-076','Dupont jumper wire',ARRAY['components'],2000,NULL);
-  INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES('cb-076','F-M',20,2);`);
+  INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES('cb-076','F-M',20,2);
+  INSERT INTO product_variant_prices(product_id,connector_type,price_cents) VALUES('cb-076','M-M',2000),('cb-076','F-M',2000),('cb-076','F-F',2000);`);
  await pg.exec(await readFile(new URL('../scripts/manual-account-verification.sql',import.meta.url),'utf8'));
 });
 after(()=>pg.close());

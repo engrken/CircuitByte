@@ -110,7 +110,7 @@ function closeEditor(){setProduct(null);setSelectedPhoto(null);setSavedPhotoDraf
 function updateInventory(item){
  setItems(current=>{
   const previous=current.find(p=>p.id===item.id);
-  const saved={...item,variantInventory:item.variantInventory??previous?.variantInventory};
+  const saved={...item,variantInventory:item.variantInventory??previous?.variantInventory,variantPrices:item.variantPrices??previous?.variantPrices};
   const next=current.filter(p=>p.id!==item.id).concat(saved);
   return next.sort((a,b)=>a.name.localeCompare(b.name));
  });

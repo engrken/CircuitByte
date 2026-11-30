@@ -122,3 +122,26 @@ CREATE TABLE IF NOT EXISTS shop_promotions (
 );
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS promotion jsonb;
 ALTER TABLE order_invoices ADD COLUMN IF NOT EXISTS promotion jsonb;
+
+
+-- Separate counted inventory for every Dupont connector/length SKU.
+CREATE TABLE IF NOT EXISTS product_variant_inventory (
+ product_id text NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+ connector_type text NOT NULL CHECK(connector_type IN ('M-M','F-M','F-F')),
+ wire_length_cm integer NOT NULL CHECK(wire_length_cm IN (10,20,30)),
+ stock integer CHECK(stock IS NULL OR stock>=0),
+ reserved_stock integer NOT NULL DEFAULT 0,
+ version integer NOT NULL DEFAULT 1,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(product_id,connector_type,wire_length_cm),
+ CONSTRAINT product_variant_reservation_check CHECK(
+  reserved_stock>=0 AND ((stock IS NULL AND reserved_stock=0) OR (stock IS NOT NULL AND stock>=reserved_stock))
+ )
+);
+
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'online';
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='orders_source_check' AND conrelid='orders'::regclass) THEN
+  ALTER TABLE orders ADD CONSTRAINT orders_source_check CHECK(source IN ('online','manual'));
+ END IF;
+END $$;

@@ -54,8 +54,11 @@ export const dynamic='force-dynamic';
 export async function GET(){
  try{await requireAdmin();}catch{return Response.json({error:'Admin sign-in required. Please sign in again.'},{status:401,headers:{'Cache-Control':'no-store'}});}
  try{
-  const {rows}=await db().query('SELECT * FROM products ORDER BY name');
-  return Response.json(rows,{headers:{'Cache-Control':'no-store'}});
+  const [{rows},{rows:variants}]=await Promise.all([
+   db().query('SELECT * FROM products ORDER BY name'),
+   db().query("SELECT * FROM product_variant_inventory WHERE product_id='cb-076' ORDER BY connector_type,wire_length_cm")
+  ]);
+  return Response.json(rows.map(item=>item.id==='cb-076'?{...item,variantInventory:variants}:item),{headers:{'Cache-Control':'no-store'}});
  }catch(e){
   console.error('Admin product list failed:',e.code||e.name);
   return Response.json({error:'Products could not be loaded from the database. Refresh and retry.'},{status:503,headers:{'Cache-Control':'no-store'}});
@@ -101,8 +104,9 @@ export async function POST(req){
   await client.query('INSERT INTO product_audit(product_id,actor,reason,before_data,after_data) VALUES($1,$2,$3,$4,$5)',[p.id,user.email,p.reason,JSON.stringify(before??null),JSON.stringify(result.rows[0])]);
   const repricedOrders=before&&before.price_cents!==p.price_cents
    ?await synchronizePendingPrices(client,p.id,p.price_cents,user.email):0;
+  const {rows:variantInventory}=await client.query('SELECT * FROM product_variant_inventory WHERE product_id=$1 ORDER BY connector_type,wire_length_cm',[p.id]);
   await client.query('COMMIT');transactionOpen=false;
-  return Response.json({...result.rows[0],repriced_orders:repricedOrders},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({...result.rows[0],repriced_orders:repricedOrders,...(variantInventory.length?{variantInventory}:{})},{headers:{'Cache-Control':'no-store'}});
  }catch(e){
   if(transactionOpen&&client)await client.query('ROLLBACK').catch(()=>{});
   console.error('Admin product save failed:',e.code||e.name);

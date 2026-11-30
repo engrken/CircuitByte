@@ -840,7 +840,7 @@
   },
   {
     "id": "cb-076",
-    "name": "Dupont Jump Wire (M-F|M-M|F-F)",
+    "name": "Dupont Jump Wire (M-M|F-M|F-F)",
     "description": "A jump wire, also known as a jumper wire, is an electrical wire with connectors (usually pins) at each end, used to connect two points in a circuit without soldering. They are commonly used with breadboards and other prototyping tools for easy circuit modification.",
     "categories": [
       "tools"

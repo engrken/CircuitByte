@@ -23,16 +23,25 @@ test('completed and cancelled orders cannot transition again',()=>{
  assert.deepEqual(transitions.Cancelled,[]);
 });
 
-test('Dupont variants require a connector and length and share product stock',()=>{
- const wire={...product,id:'cb-076',name:'Dupont Jump Wire',price_cents:700,stock:4,reserved_stock:0};
- const line={id:wire.id,quantity:2,price_cents:wire.price_cents,option:'M-F'};
- const short={...line,wireLengthCm:10},long={...line,wireLengthCm:30.5};
- assert.throws(()=>snapshotItems(validateOrder({...order,items:[line]}).items,[wire]),/Choose the Dupont wire length/);
- assert.throws(()=>validateOrder({...order,items:[{...short,option:'invalid'}]}),/connector type/);
- assert.throws(()=>validateOrder({...order,items:[{...short,wireLengthCm:-10}]}),/valid Dupont wire length/);
- assert.throws(()=>validateOrder({...order,items:[short,short]}),/Combine quantities/);
- assert.throws(()=>validateOrder({...order,items:[{...order.items[0],wireLengthCm:10}]}),/valid Dupont wire length/);
- const {items}=validateOrder({...order,items:[long,short]});
- assert.deepEqual(snapshotItems(items,[wire]).map(i=>i.option),['M-F · 10 cm','M-F · 30.5 cm']);
- assert.throws(()=>snapshotItems(items,[{...wire,stock:3}]),/Insufficient available stock/);
+test('Dupont inventory is independent by connector type and exact supported length',()=>{
+ const wire={...product,id:'cb-076',name:'Dupont Jump Wire',price_cents:700,stock:null,reserved_stock:0};
+ const first={id:wire.id,quantity:2,price_cents:700,option:'F-M',wireLengthCm:10};
+ const second={id:wire.id,quantity:2,price_cents:700,option:'M-M',wireLengthCm:20};
+ const bins=[
+  {product_id:wire.id,connector_type:'F-M',wire_length_cm:10,stock:4,reserved_stock:1},
+  {product_id:wire.id,connector_type:'M-M',wire_length_cm:20,stock:5,reserved_stock:0}
+ ];
+ assert.throws(()=>validateOrder({...order,items:[{...first,wireLengthCm:undefined}]}),/10, 20 or 30 cm/);
+ assert.throws(()=>validateOrder({...order,items:[{...first,option:'X-X'}]}),/connector type/);
+ assert.throws(()=>validateOrder({...order,items:[{...first,wireLengthCm:30.5}]}),/10, 20 or 30 cm/);
+ assert.throws(()=>validateOrder({...order,items:[first,first]}),/Combine quantities/);
+ assert.throws(()=>validateOrder({...order,items:[{...order.items[0],wireLengthCm:10}]}),/does not accept a wire length/);
+ const normalized=validateOrder({...order,items:[{...first,option:'M-F'}]}).items[0];
+ assert.equal(normalized.option,'F-M');
+ const validated=validateOrder({...order,items:[first,second]}).items;
+ const snapshots=snapshotItems(validated,[wire],bins);
+ assert.deepEqual(snapshots.map(item=>item.option),['F-M · 10 cm','M-M · 20 cm']);
+ assert.deepEqual(snapshots.map(item=>[item.connector_type,item.wire_length_cm]),[['F-M',10],['M-M',20]]);
+ assert.throws(()=>snapshotItems(validated,[wire],[{...bins[0],stock:2}]),/Insufficient available stock/);
+ assert.throws(()=>snapshotItems(validated,[wire],bins.slice(0,1)),/not configured in inventory/);
 });

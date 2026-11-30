@@ -12,6 +12,7 @@ function printInvoice(invoice,order){const w=window.open('','_blank','width=850,
 const statuses=['Pending','Confirmed','Ready','Completed','Cancelled'];
 const closed=status=>status==='Completed'||status==='Cancelled';
 const date=value=>new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'});
+const newManualOrder=()=>({customerName:'',contact:'',email:'',location:'',notes:'',fulfillmentMethod:'meetup',paymentMethod:'cash',paymentReference:'',paymentVerified:false,status:'Completed',items:[{id:'',quantity:1,option:'',wireLengthCm:''}]});
 
 function paymentStatus(order){
  if(order.payment_method!=='qrph')return paymentLabel(order.payment_method,order.total_cents);
@@ -53,6 +54,7 @@ export default function Orders(){
  const [filter,setFilter]=useState(''),[query,setQuery]=useState(''),[offset,setOffset]=useState(0),[more,setMore]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
  const [selected,setSelected]=useState(null);
+ const [manualOpen,setManualOpen]=useState(false),[manualCatalog,setManualCatalog]=useState([]),[manual,setManual]=useState(newManualOrder());
  const pendingItemReview=selected?.originalStatus==='Pending'&&selected.items?.some(item=>item.review_status!=='confirmed');
 
  async function load(signal){
@@ -87,6 +89,46 @@ export default function Orders(){
    setSelected({...order,originalStatus:order.status});
    window.scrollTo({top:0,behavior:'smooth'});
   }catch(e){setError(e.message);}finally{setBusy(false);}
+ }
+
+ async function openManualForm(){
+  setManualOpen(value=>!value);setError('');setNotice('');
+  if(!manualCatalog.length){
+   try{
+    const response=await fetch('/api/products',{cache:'no-store'}),data=await response.json();
+    if(!response.ok||!Array.isArray(data))throw new Error(data.error||'Could not load store products.');
+    setManualCatalog(data);
+   }catch(error){setError(error.message||'Could not load the product catalog.');}
+  }
+ }
+ function updateManualItem(index,patch){
+  setManual(current=>({...current,items:current.items.map((item,i)=>i===index?{...item,...patch}:item)}));
+ }
+ async function recordManualOrder(event){
+  event.preventDefault();if(busy)return;
+  try{
+   const merged=new Map();
+   for(const line of manual.items){
+    if(!line.id)throw new Error('Choose a product for every order line.');
+    const length=line.wireLengthCm===''?undefined:Number(line.wireLengthCm);
+    const key=JSON.stringify([line.id,line.option||'',length??null]);
+    const current=merged.get(key);
+    if(current)current.quantity+=Number(line.quantity);
+    else merged.set(key,{id:line.id,quantity:Number(line.quantity),...(line.option?{option:line.option}:{}),...(length!==undefined?{wireLengthCm:length}:{})});
+   }
+   const payload={...manual,items:[...merged.values()]};
+   setBusy(true);setError('');setNotice('');
+   const response=await fetch('/api/admin/orders/manual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.error||'Manual order could not be saved.');
+   setNotice('Manual order '+data.order.reference+' recorded successfully.');
+   setManualOpen(false);setManual(newManualOrder());
+   await load();
+   const order=await fetchOrder(data.order.id);
+   setSelected({...order,originalStatus:order.status});
+   window.scrollTo({top:0,behavior:'smooth'});
+  }catch(error){setError(error.message||'Manual order could not be saved.');}
+  finally{setBusy(false);}
  }
 
  function deliveryNotice(delivery,email){
@@ -173,6 +215,63 @@ export default function Orders(){
   <header className="orders-hero"><h1>Orders &amp; fulfillment</h1><p>Confirm stock, check payments, and prepare orders for handover.</p></header>
   {error&&<p role="alert" className="order-error">{error}</p>}
   {notice&&<p role="status" className="order-notice">{notice}</p>}
+  <div className="manual-order-toolbar">
+   <div><strong>Offline / walk-in sale</strong><p>Record an order received outside the online Store. Prices are read from the current catalog.</p></div>
+   <button type="button" className="secondary" disabled={busy} onClick={openManualForm}>{manualOpen?'Close manual order':'Record manual order +'}</button>
+  </div>
+  {manualOpen&&<form className="manual-order-form" onSubmit={recordManualOrder}>
+   <h2>Record a manual order</h2>
+   <p>Use this for walk-in, direct-message or other offline orders. No customer online account is required.</p>
+   <div className="manual-order-fields">
+    <label>Customer name<input required minLength={2} maxLength={100} value={manual.customerName} onChange={e=>setManual({...manual,customerName:e.target.value})}/></label>
+    <label>Contact number<input required type="tel" minLength={7} maxLength={40} value={manual.contact} onChange={e=>setManual({...manual,contact:e.target.value})}/></label>
+    <label>Customer email (optional)<input type="email" maxLength={200} value={manual.email} onChange={e=>setManual({...manual,email:e.target.value})}/></label>
+    <label>Handover / delivery location<input required minLength={5} maxLength={300} value={manual.location} onChange={e=>setManual({...manual,location:e.target.value})} placeholder="Pickup point, meetup landmark or delivery address"/></label>
+    <label>Fulfillment<select value={manual.fulfillmentMethod} onChange={e=>setManual({...manual,fulfillmentMethod:e.target.value})}>
+     <option value="meetup">Meetup / pickup</option><option value="maxim">Maxim delivery</option><option value="lbc">LBC shipping</option>
+    </select></label>
+    <label>Payment method<select value={manual.paymentMethod} onChange={e=>setManual({...manual,paymentMethod:e.target.value,paymentReference:e.target.value==='qrph'?manual.paymentReference:'',paymentVerified:false,status:e.target.value==='qrph'?'Pending':manual.status})}>
+     <option value="cash">Cash</option><option value="qrph">QR Ph</option>
+    </select></label>
+    {manual.paymentMethod==='qrph'&&<>
+     <label>QR Ph transfer reference<input required maxLength={100} value={manual.paymentReference} onChange={e=>setManual({...manual,paymentReference:e.target.value})}/></label>
+     <label className="manual-check"><input type="checkbox" checked={manual.paymentVerified} onChange={e=>setManual({...manual,paymentVerified:e.target.checked,status:e.target.checked?manual.status:'Pending'})}/> I checked and verified the received QR Ph transfer</label>
+    </>}
+    <label>Record status<select value={manual.status} onChange={e=>setManual({...manual,status:e.target.value})}>
+     <option value="Pending">Pending (no stock reserved yet)</option>
+     <option value="Confirmed" disabled={manual.paymentMethod==='qrph'&&!manual.paymentVerified}>Confirmed (reserve stock)</option>
+     <option value="Ready" disabled={manual.paymentMethod==='qrph'&&!manual.paymentVerified}>Ready (reserved, awaiting handover)</option>
+     <option value="Completed" disabled={manual.paymentMethod==='qrph'&&!manual.paymentVerified}>Completed (deduct stock now)</option>
+    </select></label>
+   </div>
+   <label>Order notes<textarea rows="2" maxLength={1000} value={manual.notes} onChange={e=>setManual({...manual,notes:e.target.value})}/></label>
+   <div className="manual-lines-heading"><h3>Items</h3><button className="secondary" type="button" disabled={busy} onClick={()=>setManual({...manual,items:[...manual.items,{id:'',quantity:1,option:'',wireLengthCm:''}]})}>Add item +</button></div>
+   {manual.items.map((line,index)=>{
+    const product=manualCatalog.find(item=>item.id===line.id);
+    const variant=product?.variantInventory?.find(row=>row.connector_type===line.option&&row.wire_length_cm===Number(line.wireLengthCm));
+    return <section className="manual-order-line" key={index}>
+     <label>Product<select required value={line.id} onChange={e=>updateManualItem(index,{id:e.target.value,option:'',wireLengthCm:''})}>
+      <option value="">Choose a product</option>{manualCatalog.map(item=><option key={item.id} value={item.id} disabled={item.stock===0}>{item.name}</option>)}
+     </select></label>
+     {product?.options&&<label>{product.options.label}<select required value={line.option} onChange={e=>updateManualItem(index,{option:e.target.value})}>
+      <option value="">Choose {product.options.label.toLowerCase()}</option>{product.options.options.map(option=><option key={option} value={option}>{option}</option>)}
+     </select></label>}
+     {product?.options?.wireLengthsCm&&<label>Wire length<select required value={line.wireLengthCm} onChange={e=>updateManualItem(index,{wireLengthCm:e.target.value})}>
+      <option value="">Choose length</option>{product.options.wireLengthsCm.map(length=><option key={length} value={length}>{length} cm</option>)}
+     </select></label>}
+     <label>Quantity<input required type="number" min="1" max="999" step="1" value={line.quantity} onChange={e=>updateManualItem(index,{quantity:Number(e.target.value)})}/></label>
+     <div className="manual-line-meta">
+      {product?<><span>{peso(Math.round(product.price*100)*Number(line.quantity||0))}</span>
+       {product.options?.wireLengthsCm&&line.option&&line.wireLengthCm!==''&&<small>{variant?.stock===null||!variant?'Stock not counted':variant.stock+' available for this exact SKU'}</small>}
+      </>:<span>Select a product to see the catalog price.</span>}
+      {manual.items.length>1&&<button className="secondary" type="button" disabled={busy} onClick={()=>setManual({...manual,items:manual.items.filter((_,i)=>i!==index)})}>Remove</button>}
+     </div>
+    </section>;
+   })}
+   <div className="manual-order-total"><strong>Catalog subtotal estimate</strong><strong>{peso(manual.items.reduce((sum,line)=>{const product=manualCatalog.find(item=>item.id===line.id);return sum+(product?Math.round(product.price*100)*Number(line.quantity||0):0);},0))}</strong></div>
+   <p className="manual-order-note">Completed records deduct the selected stock immediately. Confirmed/Ready records reserve it. Pending records do not reserve stock until you confirm them.</p>
+   <div className="manual-order-actions"><button disabled={busy||!manualCatalog.length}>{busy?'Saving…':'Save manual order'}</button><button type="button" className="secondary" disabled={busy} onClick={()=>setManualOpen(false)}>Cancel</button></div>
+  </form>}
   <div className="order-filters">
    <input aria-label="Search orders" type="search" maxLength={100} placeholder="Search reference, customer or email" value={query} disabled={busy} onChange={e=>{setQuery(e.target.value);setOffset(0);setSelected(null);setError('');}}/>
    <button className="secondary" disabled={loading||busy} onClick={async()=>{setError('');await load();setSelected(null);}}>Refresh</button>
@@ -180,7 +279,7 @@ export default function Orders(){
   <div className="status-tabs" aria-label="Filter orders by status">{['',...statuses,'Deleted'].map(status=><button type="button" key={status} disabled={busy} aria-pressed={filter===status}
    onClick={()=>{setFilter(status);setOffset(0);setSelected(null);setError('');}}>{status||'All orders'} <b>{summary[status.toLowerCase()||'total']??'–'}</b></button>)}</div>
   {selected&&<form className="order-editor" key={selected.id} onSubmit={save}>
-   <div className="order-heading"><div><span className="status-pill">{selected.deleted_at?'Deleted':selected.originalStatus}</span><h2>{selected.reference}</h2></div>
+   <div className="order-heading"><div><span className="status-pill">{selected.deleted_at?'Deleted':selected.originalStatus}</span> <small className="order-source-label">{selected.source==='manual'?'Admin-recorded offline order':'Online Store order'}</small><h2>{selected.reference}</h2></div>
     <button className="secondary" disabled={busy} type="button" onClick={()=>setSelected(null)}>Close</button></div>
    <OrderProgress status={selected.originalStatus}/>
    <p><strong>{selected.customer_name}</strong> · <a href={'tel:'+selected.contact.replace(/[^+\d]/g,'')}>{selected.contact}</a></p>
@@ -246,7 +345,7 @@ export default function Orders(){
   </form>}
   {loading?<p role="status">Loading orders…</p>:<div className="order-grid">{orders.map(order=><article className="order-card" key={order.id}>
    <div className="order-heading"><span className="status-pill">{order.deleted_at?'Deleted':order.status}</span><small>{date(order.created_at)}</small></div>
-   <h2>{order.reference}</h2><strong>{fulfillmentLabel(order.fulfillment_method)}</strong>
+   <h2>{order.reference}</h2><small className="order-source-label">{order.source==='manual'?'Admin-recorded':'Online Store'}</small><strong>{fulfillmentLabel(order.fulfillment_method)}</strong>
    <OrderProgress status={order.status}/>
    <p>{order.item_count} items · {peso(order.total_cents)}</p>
    <p>{paymentStatus(order)}</p>

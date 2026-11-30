@@ -204,19 +204,19 @@ async function saveVariantInventory(){
 async function saveVariantPrices(){
  if(busy||product?.id!=='cb-076')return;
  const source=product.variantPrices||[];
- if(source.length!==3){setError('All three Dupont connector prices must be present. Refresh inventory and retry.');return;}
+ if(source.length!==9){setError('All nine Dupont type-and-length prices must be present. Refresh inventory and retry.');return;}
  const rows=[];
  for(const row of source){
   const cents=Math.round(Number(row.priceInput)*100);
   if(typeof row.priceInput!=='string'||!row.priceInput.trim()||!Number.isFinite(Number(row.priceInput))||!Number.isInteger(cents)||cents<0||cents>100000000){
-   setError('Enter a valid price from ₱0 to ₱1,000,000 for '+row.connector_type+'.');return;
+   setError('Enter a valid price from ₱0 to ₱1,000,000 for '+row.connector_type+' · '+row.wire_length_cm+' cm.');return;
   }
-  rows.push({connector_type:row.connector_type,price_cents:cents,version:row.version});
+  rows.push({connector_type:row.connector_type,wire_length_cm:row.wire_length_cm,price_cents:cents,version:row.version});
  }
  setBusy(true);setError('');
  try{
   const response=await fetch('/api/admin/products/variant-prices',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({reason:'Updated Dupont connector-type pricing',rows})});
+   body:JSON.stringify({reason:'Updated Dupont connector-and-length pricing',rows})});
   const data=await response.json();
   if(!response.ok)throw Error(data.error||'Connector-type prices could not be saved.');
   const saved={...product,variantPrices:data.variantPrices.map(row=>({...row,priceInput:(row.price_cents/100).toFixed(2)}))};
@@ -347,19 +347,19 @@ return <main className="inventory-admin" id="main">
        onChange={e=>setProduct({...product,priceInput:e.target.value})}/>
      </label>}
      {product.id==='cb-076'&&<section className="dupont-inventory-editor" aria-labelledby="dupont-pricing-heading">
-      <h3 id="dupont-pricing-heading">Connector-type pricing</h3>
-      <p>Set one unit price for each connector type. The same price applies to its 10 cm, 20 cm and 30 cm lengths. Existing completed orders keep their saved price; eligible unpaid Pending orders are updated when a price changes.</p>
-      {product.variantPrices?.length===3?(
+      <h3 id="dupont-pricing-heading">Connector type &amp; length pricing</h3>
+      <p>Set a separate unit price for every connector and length combination. Each of the nine SKUs is priced independently. Completed orders keep their saved prices; eligible unpaid Pending order lines are updated only for the exact SKU whose price changes.</p>
+      {product.variantPrices?.length===9?(
        <div className="dupont-inventory-grid">
-        {product.variantPrices.map(row=><label key={row.connector_type}>
-         <span>{row.connector_type} · unit price (PHP)</span>
+        {product.variantPrices.map(row=><label key={row.connector_type+'-'+row.wire_length_cm}>
+         <span>{row.connector_type} · {row.wire_length_cm} cm (PHP)</span>
          <input type="number" min="0" max="1000000" step="0.01" required value={row.priceInput??(row.price_cents/100).toFixed(2)}
-          onChange={e=>setProduct(current=>({...current,variantPrices:current.variantPrices.map(item=>item.connector_type===row.connector_type?{...item,priceInput:e.target.value}:item)}))}/>
-         <small>Applies to 10 cm · 20 cm · 30 cm</small>
+          onChange={e=>setProduct(current=>({...current,variantPrices:current.variantPrices.map(item=>item.connector_type===row.connector_type&&item.wire_length_cm===row.wire_length_cm?{...item,priceInput:e.target.value}:item)}))}/>
+         <small>Unit price for this exact SKU</small>
         </label>)}
        </div>
-      ):<p role="alert">Connector prices are not initialized. Refresh inventory after the production migration.</p>}
-      <button type="button" className="inventory-secondary" disabled={busy||product.variantPrices?.length!==3} onClick={saveVariantPrices}>Save connector-type prices</button>
+      ):<p role="alert">All nine connector-and-length prices are not initialized. Refresh inventory after the production migration.</p>}
+      <button type="button" className="inventory-secondary" disabled={busy||product.variantPrices?.length!==9} onClick={saveVariantPrices}>Save all nine Dupont prices</button>
      </section>}
      {product.id==='cb-076'?(
       <section className="dupont-inventory-editor" aria-labelledby="dupont-inventory-heading">
@@ -455,7 +455,7 @@ return <main className="inventory-admin" id="main">
       </tr></thead>
       <tbody role="rowgroup">{visibleItems.map(p=><tr key={p.id} role="row">
        <th className="inventory-product-name" scope="row" role="rowheader">{p.name}</th>
-       <td className="inventory-price" role="cell">{p.id==='cb-076'?'Varies by type':`₱${(p.price_cents/100).toFixed(2)}`}</td>
+       <td className="inventory-price" role="cell">{p.id==='cb-076'?'Varies by type & length':`₱${(p.price_cents/100).toFixed(2)}`}</td>
        <td className="inventory-stock" role="cell">
         {p.id==='cb-076'?<>
          <span>{dupontBins(p).filter(row=>row.stock!==null).length} of 9 variants counted</span>

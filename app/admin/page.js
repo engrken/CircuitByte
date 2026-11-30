@@ -235,7 +235,7 @@ const pageCount=Math.max(1,Math.ceil(filteredItems.length/pageSize));
 const currentPage=Math.min(page,pageCount);
 const visibleItems=filteredItems.slice((currentPage-1)*pageSize,currentPage*pageSize);
 const stockView=filter==='out'||filter==='unknown';
-const success=error.startsWith('Price reconciliation complete')||error.startsWith('Product saved')||error.startsWith('Product and photo saved')||error.startsWith('Stock saved');
+const success=error.startsWith('Price reconciliation complete')||error.startsWith('Product saved')||error.startsWith('Product and photo saved')||error.startsWith('Stock saved')||error.startsWith('Dupont type and length stock counts saved');
 const notice=<p className={success?'inventory-notice success':'inventory-notice'} role={success?'status':'alert'} aria-live="polite">{error}</p>;
 
 return <main className="inventory-admin" id="main">

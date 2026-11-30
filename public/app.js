@@ -61,8 +61,9 @@ function add(id,option='',wireLengthCm){
  if(product.options?.wireLengthsCm&&!validWireLength(wireLengthCm)){toast('Choose the Dupont wire length in centimeters.');return false;}
  const available=product.options?.wireLengthsCm?variantStock(product,option,wireLengthCm):product.stock;
  const quantity=product.options?.wireLengthsCm?variantQuantity(id,option,wireLengthCm):cart.reduce((n,item)=>n+(item.id===id?item.quantity:0),0);
+ if(available===null){toast('Stock has not been counted for this Dupont type and length yet. Please check back after inventory is updated.');return false;}
  if(available===0){toast('That Dupont connector type and length is out of stock.');return false;}
- if(available!==null&&quantity>=available){toast('The available stock for this exact choice is already in your cart.');return false;}
+ if(quantity>=available){toast('The available stock for this exact choice is already in your cart.');return false;}
  const choice={id,option,wireLengthCm,quantity:1};
  const existing=cart.find(line=>sameVariant(line,choice));
  if(existing)existing.quantity=Math.min(999,existing.quantity+1);
@@ -113,7 +114,7 @@ function renderCart(){
    button.setAttribute('aria-label',`${label} ${product.name}`);
    const quantity=product.options?.wireLengthsCm?variantQuantity(item.id,item.option,item.wireLengthCm):cart.reduce((n,other)=>n+(other.id===item.id?other.quantity:0),0);
    const available=product.options?.wireLengthsCm?variantStock(product,item.option,item.wireLengthCm):product.stock;
-   button.disabled=delta<0?item.quantity<=1:available!==null&&quantity>=available;
+   button.disabled=delta<0?item.quantity<=1:available===null||available===0||quantity>=available;
    button.onclick=()=>{item.quantity+=delta;save();renderCart();};
    if(delta===1)controls.append(el('span','',item.quantity));
    controls.append(button);
@@ -160,10 +161,10 @@ function updateDetailAvailability(product){
    $('#detail-add').disabled=false;return;
   }
   const row=product.variantInventory?.find(item=>item.connector_type===type&&item.wire_length_cm===cm);
-  $('#detail-quantity').textContent=row?.stock===null||!row
-   ?'Stock not counted yet for '+type+' · '+cm+' cm. Availability must be confirmed.'
+  $('#detail-quantity').textContent=!row||row.stock===null
+   ?'Stock not counted for '+type+' · '+cm+' cm. Please contact CircuitByte before ordering.'
    :row.stock===0?'Out of stock: '+type+' · '+cm+' cm':'Available: '+row.stock+' · '+type+' · '+cm+' cm';
-  $('#detail-add').disabled=row?.stock===0;
+  $('#detail-add').disabled=!row||row.stock===null||row.stock===0;
   return;
  }
  $('#detail-quantity').textContent=[product.quantityLabel,product.stock===null?'Availability: please confirm':product.stock===0?'Out of stock':'Stock: '+product.stock].filter(Boolean).join(' · ');

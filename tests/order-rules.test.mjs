@@ -44,4 +44,5 @@ test('Dupont inventory is independent by connector type and exact supported leng
  assert.deepEqual(snapshots.map(item=>[item.connector_type,item.wire_length_cm]),[['F-M',10],['M-M',20]]);
  assert.throws(()=>snapshotItems(validated,[wire],[{...bins[0],stock:2}]),/Insufficient available stock/);
  assert.throws(()=>snapshotItems(validated,[wire],bins.slice(0,1)),/not configured in inventory/);
+ assert.throws(()=>snapshotItems([first],[wire],[{...bins[0],stock:null,reserved_stock:0}]),/Stock has not been counted/);
 });

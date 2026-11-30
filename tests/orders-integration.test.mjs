@@ -188,10 +188,15 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
  await pg.exec(schema);
  await query("INSERT INTO products(id,name,categories,price_cents,stock) VALUES('cb-076','Dupont Jump Wire (M-M|F-M|F-F)',ARRAY['tools'],700,NULL)");
  const values=[];
- for(const type of ['M-M','F-M','F-F'])for(const length of [10,20,30])values.push([type,length,type==='F-M'&&length===10?3:5]);
+ for(const type of ['M-M','F-M','F-F'])for(const length of [10,20,30])values.push([type,length,type==='F-F'&&length===30?null:type==='F-M'&&length===10?3:5]);
  for(const [type,length,stock] of values){
   await query('INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES($1,$2,$3,$4)',['cb-076',type,length,stock]);
  }
+ await assert.rejects(createManualOrder({
+  customerName:'Uncounted Stock Buyer',contact:'09170004444',location:'CircuitByte pickup counter, Roxas City',
+  fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Pending',
+  items:[{id:'cb-076',quantity:1,option:'F-F',wireLengthCm:30}]
+ },'QA admin'),/Stock has not been counted/);
  const manual=await createManualOrder({
   customerName:'Walk-in Buyer',contact:'09170001111',email:'walkin@example.invalid',
   location:'CircuitByte pickup counter, Roxas City',notes:'Offline sale',

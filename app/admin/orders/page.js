@@ -262,7 +262,7 @@ export default function Orders(){
      <label>Quantity<input required type="number" min="1" max="999" step="1" value={line.quantity} onChange={e=>updateManualItem(index,{quantity:Number(e.target.value)})}/></label>
      <div className="manual-line-meta">
       {product?<><span>{peso(Math.round(product.price*100)*Number(line.quantity||0))}</span>
-       {product.options?.wireLengthsCm&&line.option&&line.wireLengthCm!==''&&<small>{variant?.stock===null||!variant?'Stock not counted':variant.stock+' available for this exact SKU'}</small>}
+       {product.options?.wireLengthsCm&&line.option&&line.wireLengthCm!==''&&<small>{variant?.stock===null||!variant?'Stock not counted — set the quantity in Inventory before saving':variant.stock+' available for this exact SKU'}</small>}
       </>:<span>Select a product to see the catalog price.</span>}
       {manual.items.length>1&&<button className="secondary" type="button" disabled={busy} onClick={()=>setManual({...manual,items:manual.items.filter((_,i)=>i!==index)})}>Remove</button>}
      </div>

@@ -153,7 +153,7 @@ test('bundle gifts reserve actual stock and free Maxim codes apply only to Maxim
  await updateOrder(update,'QA admin');
  assert.equal((await query("SELECT reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='F-M' AND wire_length_cm=20")).rows[0].reserved_stock,2);
  await updateOrder({...update,version:reviewedVersion+1,status:'Cancelled'},'QA admin');
- assert.equal((await query("SELECT reserved_stock FROM products WHERE id='cb-076'")).rows[0].reserved_stock,0);
+ assert.equal((await query("SELECT reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='F-M' AND wire_length_cm=20")).rows[0].reserved_stock,0);
 
  await addPromo(offer('SHIPFREE','maxim'));
  assert.equal((await getQuote('SHIPFREE',[lcd])).status,409);

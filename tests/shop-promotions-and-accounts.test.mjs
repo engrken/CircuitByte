@@ -60,7 +60,7 @@ before(async()=>{
   INSERT INTO products(id,name,categories,price_cents,stock) VALUES
    ('board','Board',ARRAY['boards'],15005,12),('cb-066','LCD',ARRAY['modules'],19900,5),('cb-076','Dupont jumper wire',ARRAY['components'],2000,NULL);
   INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES('cb-076','F-M',20,2);
-  INSERT INTO product_variant_prices(product_id,connector_type,price_cents) VALUES('cb-076','M-M',2000),('cb-076','F-M',2000),('cb-076','F-F',2000);`);
+  INSERT INTO product_variant_prices(product_id,connector_type,price_cents) VALUES('cb-076','M-M',2300),('cb-076','F-M',2150),('cb-076','F-F',1800);`);
  await pg.exec(await readFile(new URL('../scripts/manual-account-verification.sql',import.meta.url),'utf8'));
 });
 after(()=>pg.close());
@@ -139,11 +139,12 @@ test('a discount quote rejects stale or altered terms and survives order retries
 
 test('bundle gifts reserve actual stock and free Maxim codes apply only to Maxim',async()=>{
  await addPromo(offer('LCDKIT','bundle',{buyId:'cb-066',buyQuantity:1,gift:{id:'cb-076',quantity:1,option:'F-M',wireLengthCm:20}}));
- const lcd=part('cb-066',19900,{option:'Blue'}),wire=part('cb-076',2000,{option:'F-M',wireLengthCm:20});
+ const lcd=part('cb-066',19900,{option:'Blue'}),wire=part('cb-076',2150,{option:'F-M',wireLengthCm:20});
  assert.equal((await getQuote('LCDKIT',[wire])).status,409);
  assert.equal((await getQuote('LCDKIT',[lcd,{...wire,quantity:2}])).status,409);
  const bundle=await (await getQuote('LCDKIT',[lcd,wire])).json();
- assert.equal(bundle.total_cents,21900);
+ assert.equal(bundle.total_cents,22050);
+  assert.equal(bundle.items.find(item=>item.id==='cb-076'&&!item.promotion_gift).price_cents,2150);
  assert.equal(bundle.promotion.gift.option,'F-M · 20 cm');
  const order=orderBody([lcd,wire],{...usePromo(bundle),contact:'09170000002'});
  await createOrder(order,'bundle',buyer);

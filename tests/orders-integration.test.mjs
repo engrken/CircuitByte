@@ -14,6 +14,7 @@ mock.module('../lib/auth.js',{namedExports:{requireAdmin:async()=>{
  return {email:'admin@example.invalid'};
 },sameOrigin:()=>{}}});
 const {GET:adminOrders,DELETE:deleteOrder,PATCH:restoreOrder}=await import('../app/api/admin/orders/route.js');
+const {POST:saveVariantPrices}=await import('../app/api/admin/products/variant-prices/route.js');
 const schema=await readFile(new URL('../scripts/schema.sql',import.meta.url),'utf8');
 async function reviewAllItems(id){
  const {rows:[order]}=await query('SELECT version,items FROM orders WHERE id=$1',[id]);
@@ -192,6 +193,7 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
  for(const [type,length,stock] of values){
   await query('INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES($1,$2,$3,$4)',['cb-076',type,length,stock]);
  }
+ await query("INSERT INTO product_variant_prices(product_id,connector_type,price_cents) VALUES('cb-076','M-M',950),('cb-076','F-M',800),('cb-076','F-F',500)");
  await assert.rejects(createManualOrder({
   customerName:'Uncounted Stock Buyer',contact:'09170004444',location:'CircuitByte pickup counter, Roxas City',
   fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Pending',
@@ -203,7 +205,7 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
   fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Confirmed',
   items:[{id:'cb-076',quantity:2,option:'F-M',wireLengthCm:10,price_cents:1}]
  },'QA admin');
- assert.equal(manual.source,'manual');assert.equal(manual.status,'Confirmed');assert.equal(manual.total_cents,1400);
+ assert.equal(manual.source,'manual');assert.equal(manual.status,'Confirmed');assert.equal(manual.total_cents,1600);
  let bin=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='F-M' AND wire_length_cm=10")).rows[0];
  assert.deepEqual(bin,{stock:3,reserved_stock:2});
  let other=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='M-M' AND wire_length_cm=10")).rows[0];
@@ -218,7 +220,7 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
   fulfillmentMethod:'meetup',paymentMethod:'qrph',paymentReference:'QR-123456',paymentVerified:true,status:'Completed',
   items:[{id:'cb-076',quantity:2,option:'M-M',wireLengthCm:20}]
  },'QA admin');
- assert.equal(completed.status,'Completed');
+ assert.equal(completed.status,'Completed');assert.equal(completed.total_cents,1900);
  const sale=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='M-M' AND wire_length_cm=20")).rows[0];
  assert.deepEqual(sale,{stock:3,reserved_stock:0});
  const saved=(await query('SELECT source,payment_verified_at,payment_reference FROM orders WHERE id=$1',[completed.id])).rows[0];
@@ -228,4 +230,28 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
   fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Pending',
   items:[{id:'cb-076',quantity:4,option:'M-M',wireLengthCm:20}]
  },'QA admin'),/Insufficient available stock/);
+});
+
+test('admin connector price edits update only eligible unreviewed Pending order lines',async()=>{
+ const user={id:'price-qa',email:'pricebuyer@example.invalid'};
+ const requestId=crypto.randomUUID();
+ const body={name:'Price QA Buyer',contact:'09171234567',location:'CircuitByte pickup counter, Roxas City',
+  city:'Roxas City, Capiz',notes:'',requestId,token:requestId.replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),
+  items:[{id:'cb-076',quantity:2,option:'F-F',wireLengthCm:10,price_cents:500}]};
+ const order=await createOrder(body,'price-qa',user);
+ assert.equal(order.total_cents,1000);
+ const beforeVersion=(await query('SELECT version FROM orders WHERE id=$1',[requestId])).rows[0].version;
+ adminSignedIn=true;
+ const {rows:prices}=await query("SELECT connector_type,price_cents,version FROM product_variant_prices WHERE product_id='cb-076' ORDER BY connector_type");
+ const rows=prices.map(row=>({connector_type:row.connector_type,price_cents:row.connector_type==='F-F'?550:row.price_cents,version:row.version}));
+ const response=await saveVariantPrices(new Request('https://circuitbyte.vercel.app/api/admin/products/variant-prices',{
+  method:'POST',headers:{Origin:'https://circuitbyte.vercel.app','Content-Type':'application/json'},
+  body:JSON.stringify({rows,reason:'Price QA test'})
+ }));
+ assert.equal(response.status,200,await response.clone().text());
+ const result=await response.json();assert.equal(result.repriced_orders,1);
+ const saved=(await query('SELECT items,total_cents,version FROM orders WHERE id=$1',[requestId])).rows[0];
+ assert.equal(saved.total_cents,1100);
+ assert.equal(saved.items[0].price_cents,550);
+ assert.equal(saved.version,beforeVersion+1);
 });

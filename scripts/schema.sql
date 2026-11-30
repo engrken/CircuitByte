@@ -139,6 +139,16 @@ CREATE TABLE IF NOT EXISTS product_variant_inventory (
  )
 );
 
+-- Connector pricing is per type and shared by that type's supported wire lengths.
+CREATE TABLE IF NOT EXISTS product_variant_prices (
+ product_id text NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+ connector_type text NOT NULL CHECK(connector_type IN ('M-M','F-M','F-F')),
+ price_cents integer NOT NULL CHECK(price_cents>=0),
+ version integer NOT NULL DEFAULT 1,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(product_id,connector_type)
+);
+
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'online';
 DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='orders_source_check' AND conrelid='orders'::regclass) THEN

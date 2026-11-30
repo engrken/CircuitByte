@@ -35,6 +35,8 @@ const variantStock=(product,option,length)=>{
  const row=product.variantInventory?.find(item=>item.connector_type===option&&item.wire_length_cm===length);
  return row?row.stock:null;
 };
+const variantPriceCents=(product,option)=>{if(!product?.options?.wireLengthsCm)return Math.round((product?.price||0)*100);const row=product.variantPrices?.find(item=>item.connector_type===option);return row?Number(row.price_cents):null;};
+const itemPriceCents=(product,item)=>product?.options?.wireLengthsCm?variantPriceCents(product,item.option):Math.round((product?.price||0)*100);
 const variantQuantity=(id,option,length)=>cart.reduce((sum,item)=>sum+(item.id===id&&(item.option||'')===(option||'')&&item.wireLengthCm===length?item.quantity:0),0);
 const sameVariant=(a,b)=>a.id===b.id&&(a.option||'')===(b.option||'')&&a.wireLengthCm===b.wireLengthCm;
 function load(){
@@ -59,6 +61,7 @@ function add(id,option='',wireLengthCm){
  if(!product){toast('This item is no longer available.');return false;}
  if(product.options&&!product.options.options.includes(option)){toast('Choose '+product.options.label.toLowerCase()+' first.');return false;}
  if(product.options?.wireLengthsCm&&!validWireLength(wireLengthCm)){toast('Choose the Dupont wire length in centimeters.');return false;}
+ if(product.options?.wireLengthsCm&&variantPriceCents(product,option)===null){toast('A price is not configured for this Dupont connector type yet. Please contact CircuitByte.');return false;}
  const available=product.options?.wireLengthsCm?variantStock(product,option,wireLengthCm):product.stock;
  const quantity=product.options?.wireLengthsCm?variantQuantity(id,option,wireLengthCm):cart.reduce((n,item)=>n+(item.id===id?item.quantity:0),0);
  if(available===null){toast('Stock has not been counted for this Dupont type and length yet. Please check back after inventory is updated.');return false;}
@@ -70,7 +73,7 @@ function add(id,option='',wireLengthCm){
  else cart.push(choice);
  save();renderCart();toast('Added to your cart');return true;
 }
-function total(){return cart.reduce((a,x)=>a+Math.round(products.find(p=>p.id===x.id).price*100)*x.quantity,0)/100;}
+function total(){return cart.reduce((sum,item)=>sum+(itemPriceCents(products.find(p=>p.id===item.id),item)??0)*item.quantity,0)/100;}
 function invalidate(){ $('#order-result').hidden=true;$('#order-message').value=''; }
 function changeVariant(item,choice){
  Object.assign(item,choice);
@@ -108,7 +111,7 @@ function renderCart(){
    label.append(select);line.append(label);
   }
   const controls=el('div','cart-controls');
-  controls.append(el('span','',money(product.price)));
+  controls.append(el('span','',money((itemPriceCents(product,item)??0)/100)));
   for(const [text,delta,label] of [['−',-1,'Decrease'],['+',1,'Increase']]){
    const button=el('button','',text);button.type='button';
    button.setAttribute('aria-label',`${label} ${product.name}`);
@@ -155,7 +158,8 @@ function icon(){const wrap=el('div');wrap.innerHTML='<svg aria-hidden="true" vie
 function updateDetailAvailability(product){
  const select=$('#detail-option'),length=$('#detail-wire-length');
  if(product.options?.wireLengthsCm){
-  const type=select.value,cm=Number(length.value);
+  const type=select.value,cm=Number(length.value),typePrice=type?variantPriceCents(product,type):null;
+  $('#detail-price').textContent=type?(typePrice===null?'Price unavailable':money(typePrice/100)):'From '+money(product.price);
   if(!type||!validWireLength(cm)){
    $('#detail-quantity').textContent='Choose a connector type and length to check availability.';
    $('#detail-add').disabled=false;return;
@@ -164,9 +168,10 @@ function updateDetailAvailability(product){
   $('#detail-quantity').textContent=!row||row.stock===null
    ?'Stock not counted for '+type+' · '+cm+' cm. Please contact CircuitByte before ordering.'
    :row.stock===0?'Out of stock: '+type+' · '+cm+' cm':'Available: '+row.stock+' · '+type+' · '+cm+' cm';
-  $('#detail-add').disabled=!row||row.stock===null||row.stock===0;
+  $('#detail-add').disabled=!row||row.stock===null||row.stock===0||typePrice===null;
   return;
  }
+ $('#detail-price').textContent=money(product.price);
  $('#detail-quantity').textContent=[product.quantityLabel,product.stock===null?'Availability: please confirm':product.stock===0?'Out of stock':'Stock: '+product.stock].filter(Boolean).join(' · ');
  $('#detail-add').disabled=product.stock===0;
 }
@@ -174,7 +179,7 @@ function details(product){
  detailId=product.id;
  $('#detail-learn').href='/learn/'+product.id;$('#detail-title').textContent=product.name;
  $('#detail-desc').textContent=product.description;
- $('#detail-price').textContent=money(product.price);
+ $('#detail-price').textContent=product.options?.wireLengthsCm?'From '+money(product.price):money(product.price);
  const select=$('#detail-option'),length=$('#detail-wire-length');
  $('#detail-option-wrap').hidden=!product.options;
  select.required=Boolean(product.options);select.replaceChildren();
@@ -192,7 +197,7 @@ function details(product){
  updateDetailAvailability(product);
  $('#details-dialog').showModal();
 }
-function renderProducts(){if(!isCatalog)return;const term=$('#search').value.trim().toLowerCase();let shown=products.filter(p=>(category==='all'||p.categories.includes(category))&&`${p.name} ${p.description}`.toLowerCase().includes(term));const sort=$('#sort').value;if(sort==='low')shown.sort((a,b)=>a.price-b.price);if(sort==='high')shown.sort((a,b)=>b.price-a.price);if(sort==='name')shown.sort((a,b)=>a.name.localeCompare(b.name));const pages=Math.max(1,Math.ceil(shown.length/pageSize));page=Math.min(Math.max(1,page),pages);const start=(page-1)*pageSize;$('#catalog-count').textContent=shown.length?`Showing ${start+1}–${Math.min(start+pageSize,shown.length)} of ${shown.length} products`:'0 matching products';renderPagination(pages,shown.length);$('#filter-title').textContent=labels[category];$('#empty').hidden=!!shown.length;$('#products').replaceChildren();shown.slice(start,start+pageSize).forEach(p=>{const column=el('div','col'),card=el('article','product card h-100 shadow-sm'),visual=el('div','product-visual');visual.append(icon(),el('small','','PHOTO PENDING'));if(p.imageAvailable){const img=el('img');img.src=p.image;img.alt=p.name;img.loading='lazy';img.onload=()=>visual.classList.add('has-photo');img.onerror=()=>{visual.classList.remove('has-photo');img.remove();};visual.append(img);}const body=el('div','product-body card-body');body.append(el('span','product-category badge text-bg-light',labels[p.categories[0]]));const title=el('h3'),open=el('button','product-title',p.name);open.onclick=()=>details(p);title.append(open);body.append(title,el('p','',p.description),el('p','',p.options?.wireLengthsCm?'Stock tracked by connector type and length':p.stock===null?'Availability: confirm with us':p.stock===0?'Out of stock':`In stock: ${p.stock}`));const bottom=el('div','product-bottom');bottom.append(el('span','price',money(p.price)));const b=el('button','add btn btn-primary',p.options?'Choose option ↗':'Add to cart +');b.setAttribute('aria-label',`${p.options?'Choose option for':'Add'} ${p.name}`);b.disabled=p.stock===0;b.onclick=()=>p.options?details(p):add(p.id);bottom.append(b);body.append(bottom);card.append(visual,body);column.append(card);$('#products').append(column);});}
+function renderProducts(){if(!isCatalog)return;const term=$('#search').value.trim().toLowerCase();let shown=products.filter(p=>(category==='all'||p.categories.includes(category))&&`${p.name} ${p.description}`.toLowerCase().includes(term));const sort=$('#sort').value;if(sort==='low')shown.sort((a,b)=>a.price-b.price);if(sort==='high')shown.sort((a,b)=>b.price-a.price);if(sort==='name')shown.sort((a,b)=>a.name.localeCompare(b.name));const pages=Math.max(1,Math.ceil(shown.length/pageSize));page=Math.min(Math.max(1,page),pages);const start=(page-1)*pageSize;$('#catalog-count').textContent=shown.length?`Showing ${start+1}–${Math.min(start+pageSize,shown.length)} of ${shown.length} products`:'0 matching products';renderPagination(pages,shown.length);$('#filter-title').textContent=labels[category];$('#empty').hidden=!!shown.length;$('#products').replaceChildren();shown.slice(start,start+pageSize).forEach(p=>{const column=el('div','col'),card=el('article','product card h-100 shadow-sm'),visual=el('div','product-visual');visual.append(icon(),el('small','','PHOTO PENDING'));if(p.imageAvailable){const img=el('img');img.src=p.image;img.alt=p.name;img.loading='lazy';img.onload=()=>visual.classList.add('has-photo');img.onerror=()=>{visual.classList.remove('has-photo');img.remove();};visual.append(img);}const body=el('div','product-body card-body');body.append(el('span','product-category badge text-bg-light',labels[p.categories[0]]));const title=el('h3'),open=el('button','product-title',p.name);open.onclick=()=>details(p);title.append(open);body.append(title,el('p','',p.description),el('p','',p.options?.wireLengthsCm?'Prices vary by connector type; stock is tracked by length':p.stock===null?'Availability: confirm with us':p.stock===0?'Out of stock':`In stock: ${p.stock}`));const bottom=el('div','product-bottom');bottom.append(el('span','price',(p.options?.wireLengthsCm?'From ':'')+money(p.price)));const b=el('button','add btn btn-primary',p.options?'Choose option ↗':'Add to cart +');b.setAttribute('aria-label',`${p.options?'Choose option for':'Add'} ${p.name}`);b.disabled=p.stock===0;b.onclick=()=>p.options?details(p):add(p.id);bottom.append(b);body.append(bottom);card.append(visual,body);column.append(card);$('#products').append(column);});}
 $('#cart-open').onclick=openCart;$('#how').onclick=()=>$('#how-dialog').showModal();document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}}));$('#detail-add').onclick=()=>{
  const product=products.find(p=>p.id===detailId);
  if(!product)return;
@@ -289,7 +294,7 @@ fulfillmentSelect.onchange=()=>{if(appliedPromo||quotingPromo)clearPromotion('De
 showFulfillmentDetails();
 
 function cartOrderItems(){
- return cart.map(i=>({id:i.id,quantity:i.quantity,price_cents:Math.round(products.find(p=>p.id===i.id).price*100),
+ return cart.map(i=>({id:i.id,quantity:i.quantity,price_cents:itemPriceCents(products.find(p=>p.id===i.id),i),
   ...(i.option?{option:i.option}:{}),...(i.wireLengthCm!==undefined?{wireLengthCm:i.wireLengthCm}:{})}));
 }
 function showPromotion(message){

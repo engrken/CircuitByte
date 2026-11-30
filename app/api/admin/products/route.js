@@ -54,11 +54,12 @@ export const dynamic='force-dynamic';
 export async function GET(){
  try{await requireAdmin();}catch{return Response.json({error:'Admin sign-in required. Please sign in again.'},{status:401,headers:{'Cache-Control':'no-store'}});}
  try{
-  const [{rows},{rows:variants}]=await Promise.all([
+  const [{rows},{rows:variants},{rows:prices}]=await Promise.all([
    db().query('SELECT * FROM products ORDER BY name'),
-   db().query("SELECT * FROM product_variant_inventory WHERE product_id='cb-076' ORDER BY connector_type,wire_length_cm")
+   db().query("SELECT * FROM product_variant_inventory WHERE product_id='cb-076' ORDER BY connector_type,wire_length_cm"),
+   db().query("SELECT * FROM product_variant_prices WHERE product_id='cb-076' ORDER BY connector_type")
   ]);
-  return Response.json(rows.map(item=>item.id==='cb-076'?{...item,variantInventory:variants}:item),{headers:{'Cache-Control':'no-store'}});
+  return Response.json(rows.map(item=>item.id==='cb-076'?{...item,variantInventory:variants,variantPrices:prices}:item),{headers:{'Cache-Control':'no-store'}});
  }catch(e){
   console.error('Admin product list failed:',e.code||e.name);
   return Response.json({error:'Products could not be loaded from the database. Refresh and retry.'},{status:503,headers:{'Cache-Control':'no-store'}});

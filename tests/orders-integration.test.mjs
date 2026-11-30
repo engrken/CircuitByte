@@ -240,6 +240,7 @@ test('admin connector price edits update only eligible unreviewed Pending order 
   items:[{id:'cb-076',quantity:2,option:'F-F',wireLengthCm:10,price_cents:500}]};
  const order=await createOrder(body,'price-qa',user);
  assert.equal(order.total_cents,1000);
+ const beforeVersion=(await query('SELECT version FROM orders WHERE id=$1',[requestId])).rows[0].version;
  adminSignedIn=true;
  const {rows:prices}=await query("SELECT connector_type,price_cents,version FROM product_variant_prices WHERE product_id='cb-076' ORDER BY connector_type");
  const rows=prices.map(row=>({connector_type:row.connector_type,price_cents:row.connector_type==='F-F'?550:row.price_cents,version:row.version}));
@@ -252,5 +253,5 @@ test('admin connector price edits update only eligible unreviewed Pending order 
  const saved=(await query('SELECT items,total_cents,version FROM orders WHERE id=$1',[requestId])).rows[0];
  assert.equal(saved.total_cents,1100);
  assert.equal(saved.items[0].price_cents,550);
- assert.equal(saved.version,order.version+1);
+ assert.equal(saved.version,beforeVersion+1);
 });

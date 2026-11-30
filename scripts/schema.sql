@@ -161,11 +161,8 @@ INSERT INTO product_variant_prices(product_id,connector_type,wire_length_cm,pric
 DELETE FROM product_variant_prices WHERE wire_length_cm IS NULL;
 ALTER TABLE product_variant_prices ALTER COLUMN wire_length_cm SET NOT NULL;
 ALTER TABLE product_variant_prices ADD CONSTRAINT product_variant_prices_pkey PRIMARY KEY(product_id,connector_type,wire_length_cm);
-DO $migration$ BEGIN
- IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='product_variant_prices_length_check' AND conrelid='product_variant_prices'::regclass) THEN
-  ALTER TABLE product_variant_prices ADD CONSTRAINT product_variant_prices_length_check CHECK(wire_length_cm IN (10,20,30));
- END IF;
-END $migration$;
+ALTER TABLE product_variant_prices DROP CONSTRAINT IF EXISTS product_variant_prices_length_check;
+ALTER TABLE product_variant_prices ADD CONSTRAINT product_variant_prices_length_check CHECK(wire_length_cm IN (10,20,30));
 
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'online';
 DO $$ BEGIN

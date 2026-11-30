@@ -246,6 +246,7 @@ test('admin connector price edits update only the exact length on eligible unrev
  const otherBody={...body,requestId:otherRequestId,token:otherRequestId.replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),
   items:[{id:'cb-076',quantity:2,option:'F-F',wireLengthCm:20,price_cents:450}]};
  const otherOrder=await createOrder(otherBody,'price-qa',user);assert.equal(otherOrder.total_cents,900);
+ const otherBeforeVersion=(await query('SELECT version FROM orders WHERE id=$1',[otherRequestId])).rows[0].version;
  const beforeVersion=(await query('SELECT version FROM orders WHERE id=$1',[requestId])).rows[0].version;
  adminSignedIn=true;
  const {rows:prices}=await query("SELECT connector_type,wire_length_cm,price_cents,version FROM product_variant_prices WHERE product_id='cb-076' ORDER BY connector_type,wire_length_cm");
@@ -260,5 +261,5 @@ test('admin connector price edits update only the exact length on eligible unrev
  const saved=(await query('SELECT items,total_cents,version FROM orders WHERE id=$1',[requestId])).rows[0];
  assert.equal(saved.total_cents,1100);assert.equal(saved.items[0].price_cents,550);assert.equal(saved.version,beforeVersion+1);
  const untouched=(await query('SELECT items,total_cents,version FROM orders WHERE id=$1',[otherRequestId])).rows[0];
- assert.equal(untouched.total_cents,900);assert.equal(untouched.items[0].price_cents,450);assert.equal(untouched.version,otherOrder.version);
+ assert.equal(untouched.total_cents,900);assert.equal(untouched.items[0].price_cents,450);assert.equal(untouched.version,otherBeforeVersion);
 });

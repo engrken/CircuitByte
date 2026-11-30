@@ -58,7 +58,8 @@ before(async()=>{
   INSERT INTO "user"(id,name,email,"emailVerified") VALUES('pending','Pending user','pending@example.invalid',false),('buyer','Test Buyer','buyer@example.invalid',true);
   INSERT INTO "session" VALUES('pending-session','pending');
   INSERT INTO products(id,name,categories,price_cents,stock) VALUES
-   ('board','Board',ARRAY['boards'],15005,12),('cb-066','LCD',ARRAY['modules'],19900,5),('cb-076','Dupont jumper wire',ARRAY['components'],2000,2);`);
+   ('board','Board',ARRAY['boards'],15005,12),('cb-066','LCD',ARRAY['modules'],19900,5),('cb-076','Dupont jumper wire',ARRAY['components'],2000,NULL);
+  INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES('cb-076','F-M',20,2);`);
  await pg.exec(await readFile(new URL('../scripts/manual-account-verification.sql',import.meta.url),'utf8'));
 });
 after(()=>pg.close());
@@ -136,13 +137,13 @@ test('a discount quote rejects stale or altered terms and survives order retries
 });
 
 test('bundle gifts reserve actual stock and free Maxim codes apply only to Maxim',async()=>{
- await addPromo(offer('LCDKIT','bundle',{buyId:'cb-066',buyQuantity:1,gift:{id:'cb-076',quantity:1,option:'M-F',wireLengthCm:20}}));
- const lcd=part('cb-066',19900,{option:'Blue'}),wire=part('cb-076',2000,{option:'M-F',wireLengthCm:20});
+ await addPromo(offer('LCDKIT','bundle',{buyId:'cb-066',buyQuantity:1,gift:{id:'cb-076',quantity:1,option:'F-M',wireLengthCm:20}}));
+ const lcd=part('cb-066',19900,{option:'Blue'}),wire=part('cb-076',2000,{option:'F-M',wireLengthCm:20});
  assert.equal((await getQuote('LCDKIT',[wire])).status,409);
  assert.equal((await getQuote('LCDKIT',[lcd,{...wire,quantity:2}])).status,409);
  const bundle=await (await getQuote('LCDKIT',[lcd,wire])).json();
  assert.equal(bundle.total_cents,21900);
- assert.equal(bundle.promotion.gift.option,'M-F · 20 cm');
+ assert.equal(bundle.promotion.gift.option,'F-M · 20 cm');
  const order=orderBody([lcd,wire],{...usePromo(bundle),contact:'09170000002'});
  await createOrder(order,'bundle',buyer);
  const [record]=await listCustomerOrders(buyer.id);
@@ -150,7 +151,7 @@ test('bundle gifts reserve actual stock and free Maxim codes apply only to Maxim
  const reviewedVersion=await reviewAllItems(order.requestId);
  const update={id:order.requestId,version:reviewedVersion,status:'Confirmed',confirmed_location:'Confirmed Roxas City pickup',customer_update:''};
  await updateOrder(update,'QA admin');
- assert.equal((await query("SELECT reserved_stock FROM products WHERE id='cb-076'")).rows[0].reserved_stock,2);
+ assert.equal((await query("SELECT reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='F-M' AND wire_length_cm=20")).rows[0].reserved_stock,2);
  await updateOrder({...update,version:reviewedVersion+1,status:'Cancelled'},'QA admin');
  assert.equal((await query("SELECT reserved_stock FROM products WHERE id='cb-076'")).rows[0].reserved_stock,0);
 

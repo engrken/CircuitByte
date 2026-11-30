@@ -32,6 +32,19 @@ test('both storefront entry points require a CircuitByte account for checkout', 
  }
 });
 
+
+test('both storefront dialogs restrict Dupont length choices to the configured 10, 20 and 30 cm values', () => {
+  for (const page of [html, catalog]) {
+    assert.match(page, /<select id="detail-wire-length" class="form-select" required>/);
+    assert.doesNotMatch(page, /<input id="detail-wire-length"/);
+    assert.match(page, /Choose 10 cm, 20 cm or 30 cm/);
+  }
+  const app = read('public/app.js');
+  assert.match(app, /wireLengthsCm\)for\(const value of product\.options\.wireLengthsCm\)length\.append\(new Option\(value\+' cm',String\(value\)\)\)/);
+  assert.match(app, /variantPriceCents\(product,type,cm\)/);
+  assert.match(app, /connector_type===type&&item\.wire_length_cm===cm/);
+});
+
 test('learning and DIY links remain available in storefront navigation', () => {
   for (const route of ['/learn', '/diy', '/studio', '/dashboard', '/track.html']) {
     assert.ok(html.includes('href="' + route + '"'), 'Missing navigation link: ' + route);

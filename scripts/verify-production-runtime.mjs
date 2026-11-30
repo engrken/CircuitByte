@@ -26,9 +26,16 @@ try{
   has_table_privilege('public.verification','DELETE') AND has_table_privilege('public.products','UPDATE') AND
   has_table_privilege('public.shop_promotions','SELECT') AND has_table_privilege('public.shop_promotions','INSERT') AND
   has_table_privilege('public.shop_promotions','UPDATE') AND has_table_privilege('public.account_manual_verifications','SELECT') AND
-  has_table_privilege('public.account_manual_verifications','INSERT') AND has_table_privilege('public.account_manual_verifications','UPDATE') AS app_permissions`);
+  has_table_privilege('public.account_manual_verifications','INSERT') AND has_table_privilege('public.account_manual_verifications','UPDATE') AND
+  has_table_privilege('public.product_variant_inventory','SELECT') AND has_table_privilege('public.product_variant_inventory','UPDATE') AS app_permissions`);
  if(permissions.elevated||permissions.can_create||!permissions.app_permissions){
   throw Error('Production runtime database permissions failed verification.');
  }
- console.log('Restricted runtime database role verified');
+ const {rows:[schema]}=await runtime.query(`SELECT
+  to_regclass('public.product_variant_inventory') IS NOT NULL AS variant_inventory_exists,
+  EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='orders' AND column_name='source') AS order_source_exists`);
+ if(!schema.variant_inventory_exists||!schema.order_source_exists){
+  throw Error('Production order and variant inventory schema is not ready.');
+ }
+ console.log('Restricted runtime database role and variant inventory schema verified');
 }finally{await runtime.end();}

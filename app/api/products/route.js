@@ -8,4 +8,13 @@ export async function GET(){
    id,name,description,categories,price,quantityLabel,stock:null,image:null,imageAvailable:false,options:productOptions[id]||null
   })),{headers:{'Cache-Control':'no-store'}});
  }
- try{const {rows}=await db().query(`SELECT id,name,description,categories,price_cents,CASE WHEN stock IS NULL THEN NULL ELSE stock-reserved_stock END AS stock,quantity_label,image_url FROM products WHERE active=true ORDER BY name`);return Response.json(rows.map(p=>({id:p.id,name:p.name,description:p.description,categories:p.categories,price:p.price_cents/100,stock:p.stock,quantityLabel:p.quantity_label,image:p.image_url,imageAvailable:!!p.image_url,options:productOptions[p.id]||null})),{headers:{'Cache-Control':'public, s-maxage=15, stale-while-revalidate=30'}});}catch{return Response.json({error:'Catalog temporarily unavailable'},{status:503,headers:{'Cache-Control':'no-store'}}); }}
+ try{
+  const {rows}=await db().query(`SELECT id,name,description,categories,price_cents,CASE WHEN stock IS NULL THEN NULL ELSE stock-reserved_stock END AS stock,quantity_label,image_url FROM products WHERE active=true ORDER BY name`);
+  const {rows:variants}=await db().query(`SELECT product_id,connector_type,wire_length_cm,stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' ORDER BY connector_type,wire_length_cm`);
+  return Response.json(rows.map(p=>({
+   id:p.id,name:p.name,description:p.description,categories:p.categories,price:p.price_cents/100,
+   stock:p.id==='cb-076'?null:p.stock,quantityLabel:p.quantity_label,image:p.image_url,imageAvailable:!!p.image_url,
+   options:productOptions[p.id]||null,
+   ...(p.id==='cb-076'?{variantInventory:variants.map(v=>({connector_type:v.connector_type,wire_length_cm:v.wire_length_cm,stock:v.stock===null?null:v.stock-v.reserved_stock}))}:{})
+  })),{headers:{'Cache-Control':'public, s-maxage=15, stale-while-revalidate=30'}});
+ }catch{return Response.json({error:'Catalog temporarily unavailable'},{status:503,headers:{'Cache-Control':'no-store'}}); }

@@ -18,3 +18,4 @@ export async function GET(){
    ...(p.id==='cb-076'?{variantInventory:variants.map(v=>({connector_type:v.connector_type,wire_length_cm:v.wire_length_cm,stock:v.stock===null?null:v.stock-v.reserved_stock}))}:{})
   })),{headers:{'Cache-Control':'public, s-maxage=15, stale-while-revalidate=30'}});
  }catch{return Response.json({error:'Catalog temporarily unavailable'},{status:503,headers:{'Cache-Control':'no-store'}}); }
+}

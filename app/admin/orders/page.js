@@ -11,7 +11,7 @@ function printInvoice(invoice,order){const w=window.open('','_blank','width=850,
  const rows=(invoice.items||order.items||[]).map(i=>`<tr><td>${esc(i.name)}${i.promotion_gift?' (free gift)':''}${i.option?`<small><br>${esc(i.option_label||'Option')}: ${esc(i.option)}</small>`:''}</td><td>${i.quantity}</td><td>₱${(i.price_cents/100).toFixed(2)}</td><td>₱${(i.price_cents*i.quantity/100).toFixed(2)}</td></tr>`).join('');w.document.write(`<!doctype html><html><head><title>Invoice ${esc(invoice.invoice_number)}</title><style>body{font:15px Arial,sans-serif;color:#182e29;margin:48px}.top{display:flex;justify-content:space-between;border-bottom:2px solid #17644f;padding-bottom:18px}table{width:100%;border-collapse:collapse;margin:28px 0}td,th{text-align:left;padding:12px;border-bottom:1px solid #dce5df}th{background:#f0f5f2}.total{text-align:right;font-size:20px;font-weight:bold}@media print{button{display:none}}</style></head><body><div class="top"><div><h1>${esc(invoice.seller_name||'CircuitByte')}</h1><div>${esc(invoice.seller_address)}</div><div>${invoice.seller_tin?`TIN: ${esc(invoice.seller_tin)}`:''}</div></div><div><h2>ORDER INVOICE</h2><b>${esc(invoice.invoice_number)}</b><div>${new Date(invoice.issued_at).toLocaleDateString('en-PH',{timeZone:'Asia/Manila'})}</div></div></div><h3>Bill to</h3><div>${esc(invoice.customer_name)}</div><div>${esc(invoice.customer_email)}</div><div>${esc(invoice.billing_address)}</div><div>${invoice.customer_tin?`TIN: ${esc(invoice.customer_tin)}`:''}</div><table><thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table>${promotionLines}<p class="total">Total: ₱${(Number(invoice.subtotal_cents)/100).toFixed(2)}</p><p>Order reference: ${esc(order.reference)} · ${esc(paymentLabel(order.payment_method,order.total_cents))}</p><p>${esc(invoice.notes)}</p><script>window.onload=()=>window.print()</script></body></html>`);w.document.close();}
 const statuses=['Pending','Confirmed','Ready','Completed','Cancelled'];
 const closed=status=>status==='Completed'||status==='Cancelled';
-function manualUnitPrice(product,connectorType){if(!product)return null;if(!product.options?.wireLengthsCm)return Math.round(product.price*100);const row=product.variantPrices?.find(item=>item.connector_type===connectorType);return row?Number(row.price_cents):null;}
+function manualUnitPrice(product,connectorType,wireLengthCm){if(!product)return null;if(!product.options?.wireLengthsCm)return Math.round(product.price*100);const row=product.variantPrices?.find(item=>item.connector_type===connectorType&&item.wire_length_cm===wireLengthCm);return row?Number(row.price_cents):null;}
 const date=value=>new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'});
 const newManualOrder=()=>({customerName:'',contact:'',email:'',location:'',notes:'',fulfillmentMethod:'meetup',paymentMethod:'cash',paymentReference:'',paymentVerified:false,status:'Completed',items:[{id:'',quantity:1,option:'',wireLengthCm:''}]});
 
@@ -250,7 +250,7 @@ export default function Orders(){
    {manual.items.map((line,index)=>{
     const product=manualCatalog.find(item=>item.id===line.id);
     const variant=product?.variantInventory?.find(row=>row.connector_type===line.option&&row.wire_length_cm===Number(line.wireLengthCm));
-    const unitPrice=manualUnitPrice(product,line.option);
+    const unitPrice=manualUnitPrice(product,line.option,Number(line.wireLengthCm));
     return <section className="manual-order-line" key={index}>
      <label>Product<select required value={line.id} onChange={e=>updateManualItem(index,{id:e.target.value,option:'',wireLengthCm:''})}>
       <option value="">Choose a product</option>{manualCatalog.map(item=><option key={item.id} value={item.id} disabled={item.stock===0}>{item.name}</option>)}
@@ -264,14 +264,14 @@ export default function Orders(){
      <label>Quantity<input required type="number" min="1" max="999" step="1" value={line.quantity} onChange={e=>updateManualItem(index,{quantity:Number(e.target.value)})}/></label>
      <div className="manual-line-meta">
       {product?<><span>{unitPrice===null?'Choose a connector type to see its price':peso(unitPrice*Number(line.quantity||0))}</span>
-       {unitPrice!==null&&<small>Unit price: {peso(unitPrice)}{product.options?.wireLengthsCm?' · same price for all supported lengths':''}</small>}
+       {unitPrice!==null&&<small>Unit price: {peso(unitPrice)}{product.options?.wireLengthsCm?' · selected type and length':''}</small>}
        {product.options?.wireLengthsCm&&line.option&&line.wireLengthCm!==''&&<small>{variant?.stock===null||!variant?'Stock not counted — set the quantity in Inventory before saving':variant.stock+' available for this exact SKU'}</small>}
       </>:<span>Select a product to see the catalog price.</span>}
       {manual.items.length>1&&<button className="secondary" type="button" disabled={busy} onClick={()=>setManual({...manual,items:manual.items.filter((_,i)=>i!==index)})}>Remove</button>}
      </div>
     </section>;
    })}
-   <div className="manual-order-total"><strong>Catalog subtotal estimate</strong><strong>{peso(manual.items.reduce((sum,line)=>{const product=manualCatalog.find(item=>item.id===line.id),unit=manualUnitPrice(product,line.option);return sum+(unit??0)*Number(line.quantity||0);},0))}</strong></div>
+   <div className="manual-order-total"><strong>Catalog subtotal estimate</strong><strong>{peso(manual.items.reduce((sum,line)=>{const product=manualCatalog.find(item=>item.id===line.id),unit=manualUnitPrice(product,line.option,Number(line.wireLengthCm));return sum+(unit??0)*Number(line.quantity||0);},0))}</strong></div>
    <p className="manual-order-note">Completed records deduct the selected stock immediately. Confirmed/Ready records reserve it. Pending records do not reserve stock until you confirm them.</p>
    <div className="manual-order-actions"><button disabled={busy||!manualCatalog.length}>{busy?'Saving…':'Save manual order'}</button><button type="button" className="secondary" disabled={busy} onClick={()=>setManualOpen(false)}>Cancel</button></div>
   </form>}

@@ -139,15 +139,33 @@ CREATE TABLE IF NOT EXISTS product_variant_inventory (
  )
 );
 
--- Connector pricing is per type and shared by that type's supported wire lengths.
+-- Each Dupont connector/length combination has its own price.
 CREATE TABLE IF NOT EXISTS product_variant_prices (
  product_id text NOT NULL REFERENCES products(id) ON DELETE CASCADE,
  connector_type text NOT NULL CHECK(connector_type IN ('M-M','F-M','F-F')),
+ wire_length_cm integer NOT NULL CHECK(wire_length_cm IN (10,20,30)),
  price_cents integer NOT NULL CHECK(price_cents>=0),
  version integer NOT NULL DEFAULT 1,
  updated_at timestamptz NOT NULL DEFAULT now(),
- PRIMARY KEY(product_id,connector_type)
+ PRIMARY KEY(product_id,connector_type,wire_length_cm)
 );
+-- Upgrade the previous connector-only price table without losing any configured amounts:
+-- each old connector price becomes the initial price for all three lengths of that connector.
+ALTER TABLE product_variant_prices ADD COLUMN IF NOT EXISTS wire_length_cm integer;
+ALTER TABLE product_variant_prices DROP CONSTRAINT IF EXISTS product_variant_prices_pkey;
+INSERT INTO product_variant_prices(product_id,connector_type,wire_length_cm,price_cents,version,updated_at)
+ SELECT p.product_id,p.connector_type,l.wire_length_cm,p.price_cents,p.version,p.updated_at
+ FROM product_variant_prices p CROSS JOIN (VALUES (10),(20),(30)) AS l(wire_length_cm)
+ WHERE p.wire_length_cm IS NULL
+ ON CONFLICT(product_id,connector_type,wire_length_cm) DO NOTHING;
+DELETE FROM product_variant_prices WHERE wire_length_cm IS NULL;
+ALTER TABLE product_variant_prices ALTER COLUMN wire_length_cm SET NOT NULL;
+ALTER TABLE product_variant_prices ADD CONSTRAINT product_variant_prices_pkey PRIMARY KEY(product_id,connector_type,wire_length_cm);
+DO $ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='product_variant_prices_length_check' AND conrelid='product_variant_prices'::regclass) THEN
+  ALTER TABLE product_variant_prices ADD CONSTRAINT product_variant_prices_length_check CHECK(wire_length_cm IN (10,20,30));
+ END IF;
+END $;
 
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'online';
 DO $$ BEGIN

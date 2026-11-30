@@ -183,3 +183,14 @@
  .inventory-admin .inventory-table tbody :is(th,td){min-width:0;overflow-wrap:anywhere}
 }
 @media(max-width:360px){.inventory-admin .inventory-nav{grid-template-columns:minmax(0,1fr)}}
+
+.dupont-inventory-editor{grid-column:1/-1;margin:8px 0 16px;padding:18px;border:1px solid var(--inventory-line);border-radius:14px;background:#f8fbf9}
+.dupont-inventory-editor h3{margin:0 0 6px;color:var(--inventory-ink)}
+.dupont-inventory-editor>p{margin:0 0 14px;color:var(--inventory-muted);font-size:.92rem}
+.dupont-inventory-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0 16px}
+.dupont-inventory-grid label{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px;border:1px solid var(--inventory-line);border-radius:10px;background:#fff}
+.dupont-inventory-grid label>span{font-weight:700}
+.dupont-inventory-grid input{width:100%;min-width:0}
+.dupont-inventory-grid small{color:var(--inventory-muted);font-size:.8rem}
+@media(max-width:640px){.dupont-inventory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:400px){.dupont-inventory-grid{grid-template-columns:minmax(0,1fr)}}

@@ -7,16 +7,21 @@ const blank={id:'',name:'',description:'',categories:['components'],price_cents:
 const maxStock=1000000;
 const productDraft=item=>({...item,reason:'',priceInput:String(item.price_cents/100)});
 const pageSize=25;
-const availableStock=p=>p.stock===null?null:p.stock-p.reserved_stock;
+const dupontBins=p=>Array.isArray(p.variantInventory)?p.variantInventory:[];
+const allDupontBinsCounted=p=>p.id==='cb-076'&&dupontBins(p).length===9&&dupontBins(p).every(row=>row.stock!==null);
+const availableStock=p=>p.id==='cb-076'
+ ?allDupontBinsCounted(p)?dupontBins(p).reduce((sum,row)=>sum+row.stock-row.reserved_stock,0):null
+ :p.stock===null?null:p.stock-p.reserved_stock;
 const isOutOfStock=p=>p.active&&availableStock(p)===0;
 const isLowStock=p=>p.active&&availableStock(p)>0&&availableStock(p)<=5;
-const isUncounted=p=>p.stock===null;
+const isUncounted=p=>p.id==='cb-076'?!allDupontBinsCounted(p):p.stock===null;
 const categoryLabels={all:'All categories',components:'Components',sensors:'Sensors',modules:'Modules',motors:'Motors',boards:'Boards',tools:'Tools & supplies'};
 const productCategories=Object.keys(categoryLabels).filter(id=>id!=='all');
 const inventoryFilters={all:()=>true,active:p=>p.active,archived:p=>!p.active,out:isOutOfStock,low:isLowStock,unknown:isUncounted};
 
 function RestockRow({item,busy,onRestock,onEdit}){
  const uncounted=isUncounted(item);
+ if(item.id==='cb-076')return <li className="restock-row"><div><strong>{item.name}</strong><p>{dupontBins(item).filter(row=>row.stock!==null).length} of 9 type/length stock bins counted</p></div><div className="restock-form"><button type="button" disabled={busy} onClick={()=>onEdit(item)}>Manage variants</button></div></li>;
  return <li className="restock-row">
   <div>
    <strong>{item.name}</strong>
@@ -104,7 +109,9 @@ async function signOut(){
 function closeEditor(){setProduct(null);setSelectedPhoto(null);setSavedPhotoDraft(null);}
 function updateInventory(item){
  setItems(current=>{
-  const next=current.filter(p=>p.id!==item.id).concat(item);
+  const previous=current.find(p=>p.id===item.id);
+  const saved={...item,variantInventory:item.variantInventory??previous?.variantInventory};
+  const next=current.filter(p=>p.id!==item.id).concat(saved);
   return next.sort((a,b)=>a.name.localeCompare(b.name));
  });
  setHistory(null);
@@ -168,6 +175,28 @@ async function restock(item,rawQuantity){
   updateInventory(data);
   setError(`Stock saved for ${data.name}. ${availableStock(data)} available.`);
  }catch(e){setError(e.message||'The save could not be confirmed. Refresh inventory before retrying.');}
+ finally{setBusy(false);}
+}
+
+async function saveVariantInventory(){
+ if(busy||product?.id!=='cb-076')return;
+ const rows=dupontBins(product);
+ if(rows.length!==9){setError('All nine Dupont type and length bins must be present. Refresh inventory and retry.');return;}
+ for(const row of rows){
+  if(row.stock!==null&&(!Number.isInteger(row.stock)||row.stock<row.reserved_stock||row.stock>maxStock)){
+   setError(row.connector_type+' · '+row.wire_length_cm+' cm must be a whole stock count at least as large as its reserved quantity.');return;
+  }
+ }
+ setBusy(true);setError('');
+ try{
+  const response=await fetch('/api/admin/products/variants',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({reason:'Recorded Dupont connector and length stock counts',rows:rows.map(({connector_type,wire_length_cm,stock,version})=>({connector_type,wire_length_cm,stock,version}))})});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Dupont variant stock could not be saved.');
+  const saved={...product,variantInventory:data.variantInventory};
+  updateInventory(saved);setProduct(saved);
+  setError('Dupont type and length stock counts saved successfully.');
+ }catch(e){setError(e.message||'Dupont inventory could not be saved. Refresh and retry.');}
  finally{setBusy(false);}
 }
 
@@ -291,11 +320,29 @@ return <main className="inventory-admin" id="main">
       <input type="number" min="0" step="0.01" required max="1000000" value={product.priceInput}
        onChange={e=>setProduct({...product,priceInput:e.target.value})}/>
      </label>
-     <label>Total on-hand stock (includes reserved units; blank = not counted)
-      <input type="number" min="0" step="1" value={product.stock??''}
-       onChange={e=>setProduct({...product,stock:e.target.value===''?null:Number(e.target.value)})}/>
-     </label>
-     {product.reserved_stock>0&&<p className="stock-reservation-note">
+     {product.id==='cb-076'?(
+      <section className="dupont-inventory-editor" aria-labelledby="dupont-inventory-heading">
+       <h3 id="dupont-inventory-heading">Dupont variant inventory</h3>
+       <p>Track each connector and length separately. New orders reserve and deduct from the exact selected bin. Blank counts mean not yet counted; the old shared count is retained only for existing legacy orders.</p>
+       {product.variantInventory?.length===9?(
+        <div className="dupont-inventory-grid">
+         {product.variantInventory.map(row=><label key={row.connector_type+'-'+row.wire_length_cm}>
+          <span>{row.connector_type} · {row.wire_length_cm} cm</span>
+          <input type="number" min={row.reserved_stock} max={maxStock} step="1" placeholder="Not counted"
+           value={row.stock??''} onChange={e=>setProduct(current=>({...current,variantInventory:current.variantInventory.map(item=>item.connector_type===row.connector_type&&item.wire_length_cm===row.wire_length_cm?{...item,stock:e.target.value===''?null:Number(e.target.value)}:item)}))}/>
+          <small>{row.reserved_stock} reserved · {row.stock===null?'not counted':Math.max(0,row.stock-row.reserved_stock)+' available'}</small>
+         </label>)}
+        </div>
+       ):<p role="alert">Variant bins are not initialized. Refresh inventory after the production migration.</p>}
+       <button type="button" className="inventory-secondary" disabled={busy||product.variantInventory?.length!==9} onClick={saveVariantInventory}>Save Dupont stock counts</button>
+      </section>
+     ):(
+      <label>Total on-hand stock (includes reserved units; blank = not counted)
+       <input type="number" min="0" step="1" value={product.stock??''}
+        onChange={e=>setProduct({...product,stock:e.target.value===''?null:Number(e.target.value)})}/>
+      </label>
+     )}
+     {product.id!=='cb-076'&&product.reserved_stock>0&&<p className="stock-reservation-note">
       {product.reserved_stock} unit(s) reserved for open orders · {Math.max(0,(product.stock??0)-product.reserved_stock)} available to sell.
      </p>}
      <label>Category
@@ -369,8 +416,13 @@ return <main className="inventory-admin" id="main">
        <th className="inventory-product-name" scope="row" role="rowheader">{p.name}</th>
        <td className="inventory-price" role="cell">₱{(p.price_cents/100).toFixed(2)}</td>
        <td className="inventory-stock" role="cell">
-        <span>{p.stock===null?'Stock not counted':p.stock+' on hand'}</span>
-        {p.reserved_stock>0&&<small>{p.reserved_stock} reserved · {availableStock(p)} available</small>}
+        {p.id==='cb-076'?<>
+         <span>{dupontBins(p).filter(row=>row.stock!==null).length} of 9 variants counted</span>
+         <small>{dupontBins(p).reduce((sum,row)=>sum+(row.stock??0),0)} counted on-hand · {dupontBins(p).reduce((sum,row)=>sum+row.reserved_stock,0)} reserved</small>
+        </>:<>
+         <span>{p.stock===null?'Stock not counted':p.stock+' on hand'}</span>
+         {p.reserved_stock>0&&<small>{p.reserved_stock} reserved · {availableStock(p)} available</small>}
+        </>}
        </td>
        <td className="inventory-visibility" role="cell">
         <span className={'inventory-badge'+(p.active?'':' archived')}>{p.active?'Published':'Archived'}</span>

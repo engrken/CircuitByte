@@ -192,6 +192,7 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
  for(const [type,length,stock] of values){
   await query('INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES($1,$2,$3,$4)',['cb-076',type,length,stock]);
  }
+ await query("INSERT INTO product_variant_prices(product_id,connector_type,price_cents) VALUES('cb-076','M-M',950),('cb-076','F-M',800),('cb-076','F-F',500)");
  await assert.rejects(createManualOrder({
   customerName:'Uncounted Stock Buyer',contact:'09170004444',location:'CircuitByte pickup counter, Roxas City',
   fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Pending',
@@ -203,7 +204,7 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
   fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Confirmed',
   items:[{id:'cb-076',quantity:2,option:'F-M',wireLengthCm:10,price_cents:1}]
  },'QA admin');
- assert.equal(manual.source,'manual');assert.equal(manual.status,'Confirmed');assert.equal(manual.total_cents,1400);
+ assert.equal(manual.source,'manual');assert.equal(manual.status,'Confirmed');assert.equal(manual.total_cents,1600);
  let bin=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='F-M' AND wire_length_cm=10")).rows[0];
  assert.deepEqual(bin,{stock:3,reserved_stock:2});
  let other=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='M-M' AND wire_length_cm=10")).rows[0];
@@ -218,7 +219,7 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
   fulfillmentMethod:'meetup',paymentMethod:'qrph',paymentReference:'QR-123456',paymentVerified:true,status:'Completed',
   items:[{id:'cb-076',quantity:2,option:'M-M',wireLengthCm:20}]
  },'QA admin');
- assert.equal(completed.status,'Completed');
+ assert.equal(completed.status,'Completed');assert.equal(completed.total_cents,1900);
  const sale=(await query("SELECT stock,reserved_stock FROM product_variant_inventory WHERE product_id='cb-076' AND connector_type='M-M' AND wire_length_cm=20")).rows[0];
  assert.deepEqual(sale,{stock:3,reserved_stock:0});
  const saved=(await query('SELECT source,payment_verified_at,payment_reference FROM orders WHERE id=$1',[completed.id])).rows[0];

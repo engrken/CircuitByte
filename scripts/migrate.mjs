@@ -24,7 +24,7 @@ try{
  }
  const runtimeRole=pg.escapeIdentifier(decodeURIComponent(new URL(runtimeConnection).username));
  await pool.query('GRANT SELECT, INSERT, UPDATE ON TABLE public.shop_promotions, public.account_manual_verifications TO '+runtimeRole);
- await pool.query('GRANT SELECT, UPDATE ON TABLE public.product_variant_inventory TO '+runtimeRole);
+ await pool.query('GRANT SELECT, UPDATE ON TABLE public.product_variant_inventory, public.product_variant_prices TO '+runtimeRole);
  console.log('Auth, Shop promotions and Studio schemas ready');
 }finally{await pool.end();}
 

@@ -28,9 +28,10 @@ test('Dupont inventory is independent by connector type and exact supported leng
  const first={id:wire.id,quantity:2,price_cents:700,option:'F-M',wireLengthCm:10};
  const second={id:wire.id,quantity:2,price_cents:900,option:'M-M',wireLengthCm:20};
  const prices=[
-  {product_id:wire.id,connector_type:'F-M',price_cents:700},
-  {product_id:wire.id,connector_type:'M-M',price_cents:900},
-  {product_id:wire.id,connector_type:'F-F',price_cents:500}
+  {product_id:wire.id,connector_type:'F-M',wire_length_cm:10,price_cents:700},
+  {product_id:wire.id,connector_type:'F-M',wire_length_cm:20,price_cents:600},
+  {product_id:wire.id,connector_type:'M-M',wire_length_cm:20,price_cents:900},
+  {product_id:wire.id,connector_type:'F-F',wire_length_cm:10,price_cents:500}
  ];
  const bins=[
   {product_id:wire.id,connector_type:'F-M',wire_length_cm:10,stock:4,reserved_stock:1},
@@ -48,6 +49,7 @@ test('Dupont inventory is independent by connector type and exact supported leng
  assert.deepEqual(snapshots.map(item=>item.option),['F-M · 10 cm','M-M · 20 cm']);
  assert.deepEqual(snapshots.map(item=>[item.connector_type,item.wire_length_cm,item.price_cents]),[['F-M',10,700],['M-M',20,900]]);
  assert.throws(()=>snapshotItems([first],[wire],bins,[{...prices[0],price_cents:701}]),/price changed/);
+  assert.equal(snapshotItems([first],[wire],[bins[0]],[prices[1]])[0].price_cents,700);
  assert.throws(()=>snapshotItems(validated,[wire],[{...bins[0],stock:2},...bins.slice(1)],prices),/Insufficient available stock/);
  assert.throws(()=>snapshotItems(validated,[wire],bins.slice(0,1),prices),/not configured in inventory/);
  assert.throws(()=>snapshotItems([first],[wire],[{...bins[0],stock:null,reserved_stock:0}],prices),/Stock has not been counted/);

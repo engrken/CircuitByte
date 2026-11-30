@@ -230,7 +230,7 @@ export default function Orders(){
     <label>Fulfillment<select value={manual.fulfillmentMethod} onChange={e=>setManual({...manual,fulfillmentMethod:e.target.value})}>
      <option value="meetup">Meetup / pickup</option><option value="maxim">Maxim delivery</option><option value="lbc">LBC shipping</option>
     </select></label>
-    <label>Payment method<select value={manual.paymentMethod} onChange={e=>setManual({...manual,paymentMethod:e.target.value,paymentVerified:false,status:e.target.value==='qrph'?'Pending':manual.status})}>
+    <label>Payment method<select value={manual.paymentMethod} onChange={e=>setManual({...manual,paymentMethod:e.target.value,paymentReference:e.target.value==='qrph'?manual.paymentReference:'',paymentVerified:false,status:e.target.value==='qrph'?'Pending':manual.status})}>
      <option value="cash">Cash</option><option value="qrph">QR Ph</option>
     </select></label>
     {manual.paymentMethod==='qrph'&&<>

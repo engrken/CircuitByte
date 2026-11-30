@@ -193,10 +193,10 @@ test('manual offline orders reserve and deduct the exact Dupont connector-size b
  for(const [type,length,stock] of values){
   await query('INSERT INTO product_variant_inventory(product_id,connector_type,wire_length_cm,stock) VALUES($1,$2,$3,$4)',['cb-076',type,length,stock]);
  }
- await query("INSERT INTO product_variant_prices(product_id,connector_type,wire_length_cm,price_cents) VALUES
+ await query(`INSERT INTO product_variant_prices(product_id,connector_type,wire_length_cm,price_cents) VALUES
   ('cb-076','M-M',10,900),('cb-076','M-M',20,950),('cb-076','M-M',30,1000),
   ('cb-076','F-M',10,800),('cb-076','F-M',20,700),('cb-076','F-M',30,600),
-  ('cb-076','F-F',10,500),('cb-076','F-F',20,450),('cb-076','F-F',30,400)");
+  ('cb-076','F-F',10,500),('cb-076','F-F',20,450),('cb-076','F-F',30,400)`);
  await assert.rejects(createManualOrder({
   customerName:'Uncounted Stock Buyer',contact:'09170004444',location:'CircuitByte pickup counter, Roxas City',
   fulfillmentMethod:'meetup',paymentMethod:'cash',status:'Pending',

@@ -220,8 +220,9 @@ export default function Orders(){
    <div><strong>Offline / walk-in sale</strong><p>Record an order received outside the online Store. Prices are read from the current catalog.</p></div>
    <button type="button" className="secondary" disabled={busy} onClick={openManualForm}>{manualOpen?'Close manual order':'Record manual order +'}</button>
   </div>
-  {manualOpen&&<form className="manual-order-form" onSubmit={recordManualOrder}>
+  {manualOpen&&<form className="manual-order-form" onSubmit={recordManualOrder} onInvalidCapture={event=>{const field=event.target;setError(field.validationMessage||'Please complete all required manual order fields.');}}>
    <h2>Record a manual order</h2>
+   {error&&<p role="alert" className="order-error">{error}</p>}
    <p>Use this for walk-in, direct-message or other offline orders. No customer online account is required.</p>
    <div className="manual-order-fields">
     <label>Customer name<input required minLength={2} maxLength={100} value={manual.customerName} onChange={e=>setManual({...manual,customerName:e.target.value})}/></label>
@@ -273,7 +274,7 @@ export default function Orders(){
    })}
    <div className="manual-order-total"><strong>Catalog subtotal estimate</strong><strong>{peso(manual.items.reduce((sum,line)=>{const product=manualCatalog.find(item=>item.id===line.id),unit=manualUnitPrice(product,line.option,Number(line.wireLengthCm));return sum+(unit??0)*Number(line.quantity||0);},0))}</strong></div>
    <p className="manual-order-note">Completed records deduct the selected stock immediately. Confirmed/Ready records reserve it. Pending records do not reserve stock until you confirm them.</p>
-   <div className="manual-order-actions"><button disabled={busy||!manualCatalog.length}>{busy?'Saving…':'Save manual order'}</button><button type="button" className="secondary" disabled={busy} onClick={()=>setManualOpen(false)}>Cancel</button></div>
+   <div className="manual-order-actions"><button type="submit" disabled={busy||!manualCatalog.length}>{busy?'Saving…':'Save manual order'}</button><button type="button" className="secondary" disabled={busy} onClick={()=>setManualOpen(false)}>Cancel</button></div>
   </form>}
   <div className="order-filters">
    <input aria-label="Search orders" type="search" maxLength={100} placeholder="Search reference, customer or email" value={query} disabled={busy} onChange={e=>{setQuery(e.target.value);setOffset(0);setSelected(null);setError('');}}/>

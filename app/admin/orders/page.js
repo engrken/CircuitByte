@@ -222,6 +222,7 @@ export default function Orders(){
   </div>
   {manualOpen&&<form className="manual-order-form" onSubmit={recordManualOrder} onInvalidCapture={event=>{const field=event.target;setError(field.validationMessage||'Please complete all required manual order fields.');}}>
    <h2>Record a manual order</h2>
+   {error&&<p role="alert" className="order-error">{error}</p>}
    <p>Use this for walk-in, direct-message or other offline orders. No customer online account is required.</p>
    <div className="manual-order-fields">
     <label>Customer name<input required minLength={2} maxLength={100} value={manual.customerName} onChange={e=>setManual({...manual,customerName:e.target.value})}/></label>
